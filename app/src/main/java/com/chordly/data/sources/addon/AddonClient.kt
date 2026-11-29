@@ -591,11 +591,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         private const val PROBE_QUERY = "music"
 
         /**
-         * The shared client, with a ceiling on the whole call.
+         * The shared transport, with a ceiling on the whole call.
          *
-         * Derived from [Http.client] rather than built beside it, so the
-         * connection pool, dispatcher and DNS stay shared with the rest of the
-         * app. What is added is [OkHttpClient.Builder.callTimeout]: the base
+         * Derived from [Http.transportClient] rather than [Http.client]: an
+         * addon server must never receive the saved WebDAV credential, even
+         * when its hostname happens to match the configured WebDAV server.
+         * The transport still shares the connection pool, dispatcher and DNS
+         * with the rest of the app. What is added is [OkHttpClient.Builder.callTimeout]: the base
          * client bounds each *read*, which a server dribbling a byte at a time
          * never trips, and an addon doing that would otherwise hold a
          * source-resolution slot indefinitely. The spec asks addons to answer
@@ -608,8 +610,8 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          * not a slow trickle, so an inherited read timeout would fire first and
          * the ceiling here would never be reached.
          */
-        private val client: OkHttpClient by lazy {
-            Http.client.newBuilder()
+        internal val client: OkHttpClient by lazy {
+            Http.transportClient.newBuilder()
                 .readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(45, TimeUnit.SECONDS)
                 .build()
