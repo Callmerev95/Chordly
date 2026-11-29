@@ -3,6 +3,8 @@ package com.chordly.data.sources.module
 import android.util.Log
 import com.chordly.data.TrackLog
 import com.chordly.data.Http
+import com.chordly.data.sources.cleartextPermitted
+import com.chordly.data.sources.readBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +14,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * A module/index URL with its host hidden, for logging.
@@ -46,6 +50,70 @@ class ModuleManager {
         isLenient = true
         ignoreUnknownKeys = true
         explicitNulls = false
+    }
+
+    /**
+     * Document client for module indexes and module source.
+     *
+     * Redirects are followed by hand: every hop must pass the module policy
+     * before it is requested, so an HTTPS index cannot silently hand the app a
+     * plain-HTTP or LAN address. The DNS resolver is chosen from the index base
+     * as written, never from what a name resolves to.
+     */
+    private val documentClient: OkHttpClient by lazy {
+        Http.transportClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val remoteDocumentClient by lazy {
+        documentClient.newBuilder().dns(SandboxDns(allowPrivate = false)).build()
+    }
+
+    private val localDocumentClient by lazy {
+        documentClient.newBuilder().dns(SandboxDns(allowPrivate = true)).build()
+    }
+
+    private fun documentClientFor(moduleBase: String): OkHttpClient =
+        if (ModuleSandboxPolicy.baseAllowsPrivate(moduleBase)) localDocumentClient else remoteDocumentClient
+
+    private fun fetchBounded(url: String, moduleBase: String, maxBytes: Long): String {
+        var currentUrl = url
+        repeat(ModuleSandboxPolicy.MAX_REDIRECTS + 1) {
+            if (!ModuleSandboxPolicy.allowsModuleDownload(currentUrl, moduleBase)) {
+                throw Exception("Module address must be HTTPS (or a local literal)")
+            }
+            if (currentUrl.startsWith("http://", ignoreCase = true) &&
+                !cleartextPermitted(currentUrl)
+            ) {
+                throw Exception("Cleartext module address is blocked by this build")
+            }
+            val request = Request.Builder().url(currentUrl).build()
+            documentClientFor(moduleBase).newCall(request).execute().use { resp ->
+                if (resp.code in 300..399) {
+                    val next = resp.header("Location")
+                        ?.let { resp.request.url.resolve(it)?.toString() }
+                        ?: throw Exception("Module redirect without a usable Location")
+                    if (!ModuleSandboxPolicy.allowsRedirect(currentUrl, next, moduleBase)) {
+                        throw Exception("Module redirect is not permitted")
+                    }
+                    currentUrl = next
+                    return@repeat
+                }
+                if (!resp.isSuccessful) {
+                    throw Exception("HTTP ${resp.code} from ${redactModuleUrl(currentUrl)}")
+                }
+                val body = resp.body
+                if (body.contentLength() > maxBytes) {
+                    throw Exception("Module response exceeded the size limit")
+                }
+                val bytes = body.byteStream().use { readBounded(it, maxBytes) }
+                return bytes.toString(Charsets.UTF_8)
+            }
+        }
+        throw Exception("Module request followed too many redirects")
     }
 
     /**
@@ -132,17 +200,14 @@ class ModuleManager {
 
                 TrackLog.d(TAG, "▶ fetchIndex(${redactModuleUrl(sourceUrl)})")
                 runCatching {
-                    val request = Request.Builder().url(sourceUrl).build()
-                    Http.transportClient.newCall(request).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
-                        }
-                        val body = resp.body?.string()
-                            ?: throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
-                        val modules = ModuleIndex.parseModules(json, body)
-                        TrackLog.d(TAG, "  Parsed ${modules.size} modules")
-                        modules
-                    }
+                    val body = fetchBounded(
+                        url = sourceUrl,
+                        moduleBase = sourceUrl,
+                        maxBytes = ModuleSandboxPolicy.MAX_RESPONSE_BYTES,
+                    )
+                    val modules = ModuleIndex.parseModules(json, body)
+                    TrackLog.d(TAG, "  Parsed ${modules.size} modules")
+                    modules
                 }.onSuccess {
                     indexCache[sourceUrl] = CachedIndex(it, System.currentTimeMillis())
                 }.onFailure {
@@ -208,21 +273,19 @@ class ModuleManager {
 
         TrackLog.d(TAG, "▶ loadModule(${module.id}) download=${module.download}")
         runCatching {
+            val indexBase = resolveBaseUrl(module.download)
             val downloadUrl = if (module.download.startsWith("http")) {
                 module.download
             } else {
-                val base = resolveBaseUrl(module.download)
-                "$base/${module.download}"
+                "$indexBase/${module.download}"
             }
 
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
-            val request = Request.Builder().url(downloadUrl).build()
-            val jsCode = Http.transportClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw Exception("HTTP ${resp.code} downloading module ${module.id}")
-                }
-                resp.body?.string() ?: throw Exception("Empty body for module ${module.id}")
-            }
+            val jsCode = fetchBounded(
+                url = downloadUrl,
+                moduleBase = indexBase,
+                maxBytes = ModuleSandboxPolicy.MAX_MODULE_BYTES,
+            )
             val baseUrl = downloadUrl.substringBeforeLast("/")
 
             QuickJsExecutor.loadModule(module.id, jsCode, baseUrl).getOrThrow()
@@ -266,7 +329,7 @@ class ModuleManager {
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "searchTracks",
-                args = listOf("\"$query\"", limit.toString(), contextArg),
+                args = listOf(JsLiteral.encode(query), limit.toString(), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleSearchResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ Parsed ${it.tracks.size} tracks (total=${it.total})")
@@ -312,7 +375,7 @@ class ModuleManager {
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "getTrackStreamUrl",
-                args = listOf("\"$trackId\"", "\"$quality\"", contextArg),
+                args = listOf(JsLiteral.encode(trackId), JsLiteral.encode(quality), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleStreamResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ streamUrl=${it.streamUrl?.take(100) ?: "<none>"} quality=${it.track?.audioQuality}")
@@ -354,12 +417,10 @@ class ModuleManager {
      * out of it: every lookup landed on undefined and fell through to the
      * module's own default. Silent, and worth exactly one misplaced brace.
      */
-    private fun contextArg(settings: Map<String, String>): String =
-        settings.entries.joinToString(
-            separator = ",",
-            prefix = "{settings:{",
-            postfix = "}}",
-        ) { (key, value) -> "\"$key\":{\"value\":\"$value\"}" }
+    internal fun contextArg(settings: Map<String, String>): String = settingsContextArg(settings)
+
+    /** [value] as a JavaScript string literal, for source-spliced call arguments. */
+    internal fun jsString(value: String): String = JsLiteral.encode(value)
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
