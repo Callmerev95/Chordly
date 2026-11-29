@@ -253,7 +253,7 @@
     <string name="full_screen_cover_art_subtitle">Étend la pochette jusqu\'aux bords du lecteur au lieu d\'un carré</string>
     <string name="full_screen_detail_cover">Pochette d\'album/playlist plein écran</string>
     <string name="full_screen_detail_cover_subtitle">Étend les pochettes d\'albums et de playlists jusqu\'aux bords de la page au lieu d\'un cadre</string>
-    <string name="hide_lyrics_preview">Masquer les paroles</string>
+    <string name="hide_lyrics_preview">Hide Lyrics Preview</string>
     <string name="hide_lyrics_preview_subtitle">Masque la ligne de paroles dans le lecteur</string>
     <string name="show_total_duration">Afficher la durée totale</string>
     <string name="show_total_duration_subtitle">Affiche la durée complète du titre au lieu du temps restant</string>
@@ -1294,11 +1294,8 @@
     </plurals>
     <string name="party_queue_full">La file est pleine (%d titres maximum dans la session)</string>
 
-    <string name="paxsenix_api_key">Clé API PaxSenix</string>
 
-    <string name="paxsenix_api_key_configured">Clé API PaxSenix — configurée</string>
 
-    <string name="paxsenix_api_key_missing">Clé API PaxSenix — optionnelle, non configurée</string>
 
 
 
