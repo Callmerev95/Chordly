@@ -223,13 +223,7 @@ async function lyrics() {
   await capture('lyrics/betterlyrics.json', q('https://lyrics-api.boidu.dev/getLyrics', better), { headers: json });
   await capture('lyrics/betterlyrics-portato.json', q('https://lyrics-api.boidu.dev/qq/getLyrics', better), { headers: json });
 
-  // 5. PaxSenix public Apple route, by Apple track id. (The app resolves the
-  // id through amp-api.music.apple.com with a token scraped from the Apple web
-  // player; that search needs Origin music.apple.com, so it is extension-only.)
-  await capture('lyrics/paxsenix-apple.json', q('https://lyrics.paxsenix.org/apple-music/lyrics', { id: t.appleId, ttml: 'true' }), { headers: json });
-  // 6–7. PaxSenix Spotify/Musixmatch need the user's API key: not captured.
-
-  // 8. LyricsPlus: first mirror that answers.
+  // 5. LyricsPlus: first mirror that answers.
   for (const host of [
     'https://lyricsplus.prjktla.my.id',
     'https://lyricsplus.atomix.one',
@@ -245,15 +239,15 @@ async function lyrics() {
     if (r?.res.ok) break;
   }
 
-  // 9. Unison.
+  // 6. Unison.
   await capture('lyrics/unison.json', q('https://unison.boidu.dev/lyrics', {
     song: t.title, artist: t.artist, album: t.album, duration: t.durationSec,
   }), { headers: json });
 
-  // 10. YouTube captions (get_transcript) is captured with the player in phase 3;
-  // 11. the YouTube Music lyrics tab is captured by the innertube group.
+  // 7. YouTube captions (get_transcript) is captured with the player in phase 3;
+  // 8. the YouTube Music lyrics tab is captured by the innertube group.
 
-  // 12. KuGou: song search, lyric candidates, then the LRC download.
+  // 9. KuGou: song search, lyric candidates, then the LRC download.
   const keyword = `${t.artist} - ${t.title}`;
   await capture('lyrics/kugou-song-search.json', q('https://mobileservice.kugou.com/api/v3/search/song', {
     version: 9108, plat: 0, pagesize: 8, showtype: 0, keyword,
@@ -268,7 +262,7 @@ async function lyrics() {
     }));
   } catch { /* not JSON */ }
 
-  // 13. LRCLIB.
+  // 10. LRCLIB.
   const lrclib = { 'User-Agent': 'BitChord (https://github.com/bitchord)' };
   await capture('lyrics/lrclib-get.json', q('https://lrclib.net/api/get', {
     track_name: t.title, artist_name: t.artist, duration: t.durationSec,
@@ -277,10 +271,7 @@ async function lyrics() {
     track_name: t.title, artist_name: t.artist,
   }), { headers: lrclib });
 
-  // 14. Musixmatch needs a signed usertoken (secret scraped from its web JS):
-  //     captured when the provider is ported in phase 8.
-
-  // 15. Genius search (the lyric page itself is HTML, scraped in phase 8).
+  // 11. Genius search (the lyric page itself is HTML, scraped in phase 8).
   await capture('lyrics/genius-search.json', q('https://genius.com/api/search/multi', { q: `${t.title} ${t.artist}` }), {
     headers: { Accept: 'application/json' },
   });
