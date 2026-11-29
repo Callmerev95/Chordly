@@ -80,7 +80,41 @@ internal object EncryptedPrefs {
     private fun moveIn(context: Context, plainName: String, encrypted: SharedPreferences, name: String) {
         val entries = context.getSharedPreferences(plainName, Context.MODE_PRIVATE).all
         if (entries.isEmpty()) return
-        val edit = encrypted.edit()
+        val moved = migrate(
+            entries = entries,
+            writeEncrypted = { snapshot -> writeEntries(encrypted, snapshot) },
+            readEncrypted = { encrypted.all },
+            deletePlaintext = { context.deleteSharedPreferences(plainName) },
+        )
+        if (moved) {
+            Log.d(TAG, "moved ${entries.size} entries from $plainName into $name")
+        } else {
+            Log.w(TAG, "could not move every entry from $plainName into $name; keeping the plain copy")
+        }
+    }
+
+    /**
+     * Copies [entries] into the encrypted store, verifies every value reads
+     * back, and only then deletes the plaintext source. Kept separate from
+     * [moveIn]'s Android plumbing so the readback-before-delete contract can
+     * be tested on the JVM.
+     */
+    internal fun migrate(
+        entries: Map<String, Any?>,
+        writeEncrypted: (Map<String, Any?>) -> Boolean,
+        readEncrypted: () -> Map<String, Any?>,
+        deletePlaintext: () -> Unit,
+    ): Boolean {
+        if (entries.isEmpty()) return true
+        if (!writeEncrypted(entries)) return false
+        val stored = readEncrypted()
+        if (entries.keys.any { stored[it] != entries[it] }) return false
+        deletePlaintext()
+        return true
+    }
+
+    private fun writeEntries(target: SharedPreferences, entries: Map<String, Any?>): Boolean {
+        val edit = target.edit()
         for ((key, value) in entries) {
             when (value) {
                 is String -> edit.putString(key, value)
@@ -91,18 +125,7 @@ internal object EncryptedPrefs {
                 is Set<*> -> edit.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
         }
-        if (!edit.commit()) {
-            Log.w(TAG, "could not write $plainName into $name; keeping the plain copy")
-            return
-        }
-        val stored = encrypted.all
-        val unmatched = entries.keys.filter { stored[it] != entries[it] }
-        if (unmatched.isNotEmpty()) {
-            Log.w(TAG, "${unmatched.size} of ${entries.size} entries from $plainName did not read back; keeping the plain copy")
-            return
-        }
-        context.deleteSharedPreferences(plainName)
-        Log.d(TAG, "moved ${entries.size} entries from $plainName into $name")
+        return edit.commit()
     }
 
     /**
