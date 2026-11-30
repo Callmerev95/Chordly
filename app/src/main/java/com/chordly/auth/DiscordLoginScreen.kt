@@ -96,11 +96,10 @@ internal fun browserUserAgent(platformUserAgent: String?): String {
  * session was established, and matching the wrong one means a sign-in that
  * appears to succeed and then does nothing.
  */
-private fun isSignedIn(url: String?): Boolean =
-    url != null &&
-        url.startsWith("https://discord.com/") &&
-        !url.contains("/login") &&
-        !url.contains("/register")
+private fun isSignedIn(url: String?): Boolean {
+    if (url == null || !isAllowedDiscordUrl(url)) return false
+    return !url.contains("/login") && !url.contains("/register")
+}
 
 /**
  * In-app Discord sign-in for Rich Presence.
@@ -200,6 +199,9 @@ fun DiscordLoginScreen(
                     ): Boolean {
                         result.confirm()
                         if (captured) return true
+                        // Alerts are page-originated; a redirect to any other
+                        // origin must not be able to hand us a token.
+                        if (!isAllowedDiscordUrl(url)) return true
 
                         val token = message.takeUnless {
                             it.isBlank() || it == "null" || it == "undefined"

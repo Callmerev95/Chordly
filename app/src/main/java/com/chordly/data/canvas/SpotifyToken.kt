@@ -5,9 +5,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.chordly.auth.isAllowedSpotifyTokenUrl
+import com.chordly.auth.isSpotifyNavigationUrl
+import com.chordly.auth.spotifyTokenAccepted
 import com.chordly.data.DebugLog as Log
 import com.chordly.data.Http
 import com.chordly.data.settings.AppSettings
@@ -58,6 +62,7 @@ internal object SpotifyToken {
     @Volatile private var cachedSession: SessionInfo? = null
     @Volatile private var cachedClientToken: String? = null
     @Volatile private var clientTokenExpiresAtMs = 0L
+    @Volatile private var pageUrl: String? = null
 
     private data class SessionInfo(val clientVersion: String, val deviceId: String)
     private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
@@ -145,6 +150,7 @@ internal object SpotifyToken {
         // the hook with nothing to see — wipe storage so every harvest forces
         // a real mint.
         runCatching { WebStorage.getInstance().deleteAllData() }
+        pageUrl = null
 
         var webView: WebView? = null
         return try {
@@ -153,19 +159,30 @@ internal object SpotifyToken {
                 settings.domStorageEnabled = true
                 settings.userAgentString = CANVAS_UA
                 cookieManager.setAcceptThirdPartyCookies(this, true)
-                addJavascriptInterface(TokenBridge(deferred), BRIDGE_NAME)
+                addJavascriptInterface(TokenBridge(deferred) { pageUrl }, BRIDGE_NAME)
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean = !isSpotifyNavigationUrl(request.url.toString())
+
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
-                        view.evaluateJavascript(HOOK_SCRIPT, null)
+                        pageUrl = url
+                        if (isAllowedSpotifyTokenUrl(url)) {
+                            view.evaluateJavascript(HOOK_SCRIPT, null)
+                        }
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         super.onPageFinished(view, url)
+                        pageUrl = url
                         // Re-assert in case the player navigated client-side
                         // after the onPageStarted injection ran.
-                        view.evaluateJavascript(HOOK_SCRIPT, null)
+                        if (isAllowedSpotifyTokenUrl(url)) {
+                            view.evaluateJavascript(HOOK_SCRIPT, null)
+                        }
                     }
                 }
                 loadUrl("https://open.spotify.com/")
@@ -185,12 +202,16 @@ internal object SpotifyToken {
     }
 
     /** Receives raw `/api/token` response bodies from the hooked page. */
-    private class TokenBridge(private val deferred: CompletableDeferred<HarvestedToken?>) {
+    private class TokenBridge(
+        private val deferred: CompletableDeferred<HarvestedToken?>,
+        private val pageUrl: () -> String?,
+    ) {
         @JavascriptInterface
         fun onTokenPayload(payload: String?) {
-            if (payload.isNullOrBlank() || deferred.isCompleted) return
+            if (deferred.isCompleted || !spotifyTokenAccepted(pageUrl(), payload)) return
+            val body = payload ?: return
             runCatching {
-                val root = json.parseToJsonElement(payload).jsonObject
+                val root = json.parseToJsonElement(body).jsonObject
                 val token = root["accessToken"]?.jsonPrimitive?.contentOrNull
                 val anonymous = root["isAnonymous"]?.jsonPrimitive?.contentOrNull
                     ?.toBooleanStrictOrNull() ?: false

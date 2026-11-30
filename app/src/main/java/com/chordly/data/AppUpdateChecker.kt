@@ -35,6 +35,8 @@ object AppUpdateChecker {
         val releaseUrl: String,
         val apkUrl: String?,
         val notes: String?,
+        val apkSizeBytes: Long? = null,
+        val apkSha256: String? = null,
     )
 
     private const val CACHE_SUBDIR = "updates"
@@ -42,6 +44,8 @@ object AppUpdateChecker {
     private const val PREFS_NAME = "app_update_prefs"
     private const val KEY_DOWNLOAD_ID = "update_download_id"
     private const val KEY_DOWNLOAD_VERSION = "update_download_version"
+    private const val KEY_DOWNLOAD_SIZE = "update_download_size"
+    private const val KEY_DOWNLOAD_SHA = "update_download_sha256"
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Callmerev95/Chordly-release/releases/latest"
@@ -94,17 +98,28 @@ object AppUpdateChecker {
             val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
             val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val apkUrl = apkAssetUrl(release)
+            val asset = selectReleaseApk(
+                releaseAssets(release),
+                BuildConfig.UPDATE_APK_PREFIX,
+                Build.SUPPORTED_ABIS.toList(),
+            )
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
             val latest = tag.removePrefix("v")
             val newer = isNewer(latest, BuildConfig.VERSION_NAME)
             Log.d(
                 TAG,
                 "tag=$tag latest=$latest current=${BuildConfig.VERSION_NAME} " +
-                    "isNewer=$newer apkUrl=${apkUrl != null}",
+                    "isNewer=$newer asset=${asset?.name} sha=${asset?.sha256 != null}",
             )
             if (newer) {
-                _available.value = UpdateInfo(latest, url, apkUrl, notes)
+                _available.value = UpdateInfo(
+                    version = latest,
+                    releaseUrl = url,
+                    apkUrl = asset?.url,
+                    notes = notes,
+                    apkSizeBytes = asset?.sizeBytes,
+                    apkSha256 = asset?.sha256,
+                )
             }
         }.onFailure { error ->
             Log.w(TAG, "update check failed", error)
@@ -125,27 +140,39 @@ object AppUpdateChecker {
         }
     }
 
-    private fun apkAssetUrl(release: JsonObject): String? = runCatching {
-        val apks = release["assets"]?.jsonArray
+    private fun releaseAssets(release: JsonObject): List<ReleaseAsset> = runCatching {
+        release["assets"]?.jsonArray
             ?.mapNotNull { it as? JsonObject }
             ?.mapNotNull { asset ->
+                if (asset["state"]?.jsonPrimitive?.contentOrNull != "uploaded") {
+                    return@mapNotNull null
+                }
                 val name = asset["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val ours = name.startsWith(BuildConfig.UPDATE_APK_PREFIX, ignoreCase = true) &&
-                    name.endsWith(".apk", ignoreCase = true) &&
-                    asset["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
-                if (ours) name.removeSuffix(".apk").removeSuffix(".APK") to url else null
+                val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                val size = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+                val sha = parseSha256(asset["digest"]?.jsonPrimitive?.contentOrNull)
+                ReleaseAsset(name, url, size, sha)
             }
             .orEmpty()
-        apks.firstOrNull { (name, _) -> '_' !in name }?.second
-            ?: Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
-                apks.firstOrNull { (name, _) -> name.endsWith("_$abi") }?.second
-            }
-    }.getOrNull()
+    }.getOrDefault(emptyList())
 
     fun downloadApk(context: Context) {
         val info = _available.value ?: return
         val url = info.apkUrl ?: return
+        val rejection = downloadRejection(
+            ReleaseAsset(
+                name = "",
+                url = url,
+                sizeBytes = info.apkSizeBytes,
+                sha256 = info.apkSha256,
+            ),
+        )
+        if (rejection != null) {
+            _download.value = DownloadState.Failed(rejection)
+            return
+        }
+        val sha = parseSha256(info.apkSha256) ?: return
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
 
         val target = getApkFile(context, info.version)
@@ -164,13 +191,21 @@ object AppUpdateChecker {
         getPrefs(context).edit()
             .putLong(KEY_DOWNLOAD_ID, downloadId)
             .putString(KEY_DOWNLOAD_VERSION, info.version)
+            .putLong(KEY_DOWNLOAD_SIZE, info.apkSizeBytes ?: -1L)
+            .putString(KEY_DOWNLOAD_SHA, sha)
             .apply()
 
         _download.value = DownloadState.Downloading(0f)
-        startPolling(context, downloadId, info.version)
+        startPolling(context, downloadId, info.version, info.apkSizeBytes, sha)
     }
 
-    private fun startPolling(context: Context, downloadId: Long, version: String) {
+    private fun startPolling(
+        context: Context,
+        downloadId: Long,
+        version: String,
+        expectedSize: Long?,
+        expectedSha256: String?,
+    ) {
         pollingJob?.cancel()
         pollingJob = scope.launch {
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return@launch
@@ -191,8 +226,7 @@ object AppUpdateChecker {
                         }
                         DownloadManager.STATUS_SUCCESSFUL -> {
                             cursor.close()
-                            val target = getApkFile(context, version)
-                            _download.value = DownloadState.Ready(target)
+                            _download.value = verifiedDownload(context, version, expectedSize, expectedSha256)
                             return@launch
                         }
                         DownloadManager.STATUS_FAILED -> {
@@ -225,8 +259,8 @@ object AppUpdateChecker {
             val status = if (statusIdx != -1) cursor.getInt(statusIdx) else -1
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
                 pollingJob?.cancel()
-                val target = getApkFile(context, version)
-                _download.value = DownloadState.Ready(target)
+                val (size, sha) = expectedDownload(context)
+                _download.value = verifiedDownload(context, version, size, sha)
             } else if (status == DownloadManager.STATUS_FAILED) {
                 pollingJob?.cancel()
                 _download.value = DownloadState.Failed("Download failed")
@@ -249,6 +283,7 @@ object AppUpdateChecker {
 
         val target = getApkFile(context, currentVersion)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+        val (expectedSize, expectedSha256) = expectedDownload(context)
         val cursor = dm.query(DownloadManager.Query().setFilterById(savedId))
         if (cursor != null && cursor.moveToFirst()) {
             val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
@@ -256,7 +291,12 @@ object AppUpdateChecker {
             when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     if (target.exists() && target.length() > 0) {
-                        _download.value = DownloadState.Ready(target)
+                        _download.value = verifiedDownload(
+                            context,
+                            currentVersion,
+                            expectedSize,
+                            expectedSha256,
+                        )
                     }
                 }
                 DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
@@ -266,7 +306,7 @@ object AppUpdateChecker {
                     val total = if (totalIdx != -1) cursor.getLong(totalIdx) else 0L
                     val fraction = if (total > 0) (soFar.toFloat() / total).coerceIn(0f, 1f) else 0f
                     _download.value = DownloadState.Downloading(fraction)
-                    startPolling(context, savedId, currentVersion)
+                    startPolling(context, savedId, currentVersion, expectedSize, expectedSha256)
                 }
                 DownloadManager.STATUS_FAILED -> {
                     _download.value = DownloadState.Failed("Download failed")
@@ -276,9 +316,32 @@ object AppUpdateChecker {
         } else {
             cursor?.close()
             if (target.exists() && target.length() > 0) {
-                _download.value = DownloadState.Ready(target)
+                _download.value = verifiedDownload(
+                    context,
+                    currentVersion,
+                    expectedSize,
+                    expectedSha256,
+                )
             }
         }
+    }
+
+    private fun expectedDownload(context: Context): Pair<Long?, String?> {
+        val prefs = getPrefs(context)
+        val size = prefs.getLong(KEY_DOWNLOAD_SIZE, -1L).takeIf { it >= 0 }
+        val sha = parseSha256(prefs.getString(KEY_DOWNLOAD_SHA, null))
+        return size to sha
+    }
+
+    private fun verifiedDownload(
+        context: Context,
+        version: String,
+        expectedSize: Long?,
+        expectedSha256: String?,
+    ): DownloadState {
+        val target = getApkFile(context, version)
+        val error = verifyApkOrDelete(target, expectedSize, expectedSha256)
+        return if (error == null) DownloadState.Ready(target) else DownloadState.Failed(error)
     }
 
     fun cancelDownload(context: Context? = null) {
@@ -296,7 +359,12 @@ object AppUpdateChecker {
                 val file = getApkFile(ctx, savedVersion)
                 if (file.exists()) file.delete()
             }
-            prefs.edit().remove(KEY_DOWNLOAD_ID).remove(KEY_DOWNLOAD_VERSION).apply()
+            prefs.edit()
+                .remove(KEY_DOWNLOAD_ID)
+                .remove(KEY_DOWNLOAD_VERSION)
+                .remove(KEY_DOWNLOAD_SIZE)
+                .remove(KEY_DOWNLOAD_SHA)
+                .apply()
         }
         _download.value = DownloadState.Idle
     }
@@ -306,6 +374,25 @@ object AppUpdateChecker {
     }
 
     fun installApk(context: Context, file: File) {
+        val info = _available.value
+        val (savedSize, savedSha) = expectedDownload(context)
+        val expectedSize = info?.apkSizeBytes ?: savedSize
+        val expectedSha = parseSha256(info?.apkSha256) ?: savedSha
+        val verifyError = verifyApkOrDelete(file, expectedSize, expectedSha)
+        if (verifyError != null) {
+            _download.value = DownloadState.Failed(verifyError)
+            return
+        }
+
+        val archive = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        }.getOrNull()
+        if (archive == null || archive.packageName != context.packageName) {
+            file.delete()
+            _download.value = DownloadState.Failed("Paket APK tidak cocok dengan aplikasi ini.")
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
@@ -318,17 +405,22 @@ object AppUpdateChecker {
             }.isSuccess
             if (opened) return
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                ),
-        )
+        val launched = runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            context.startActivity(
+                Intent(Intent.ACTION_INSTALL_PACKAGE)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                    .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                    .addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                    ),
+            )
+        }.isSuccess
+        if (!launched) {
+            _download.value = DownloadState.Failed("Tidak bisa membuka installer update.")
+        }
     }
 
     private data class ParsedVersion(val parts: List<Int>, val isPreRelease: Boolean)

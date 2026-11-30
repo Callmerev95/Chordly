@@ -54,8 +54,12 @@ class LoopMixRenderer(val sampleRate: Int) : AutoCloseable {
     fun firstFrame(): Long = nativeFirstFrame(handle)
 
     /** Renders [frames] stereo frames from mix frame [frame] into [interleaved] at frame [offset]. */
-    fun render(frame: Long, interleaved: FloatArray, offset: Int, frames: Int) =
+    fun render(frame: Long, interleaved: FloatArray, offset: Int, frames: Int) {
+        if (offset < 0 || frames <= 0) return
+        val last = offset.toLong() + frames.toLong()
+        if (2L * last > interleaved.size.toLong()) return
         nativeRender(handle, frame, interleaved, offset, frames)
+    }
 
     /** Fade [index] out over 25 ms once it plays track second [trackSeconds] after its release. */
     fun setFadeOut(index: Int, trackSeconds: Double) = nativeSetFadeOut(handle, index, trackSeconds)

@@ -23,6 +23,10 @@ Deck* DeckOf(jlong handle, jint index) {
   return &From(handle)->deck(index);
 }
 
+jsize Length(JNIEnv* env, jarray array) {
+  return array == nullptr ? 0 : env->GetArrayLength(array);
+}
+
 }  // namespace
 
 extern "C" {
@@ -45,20 +49,24 @@ Java_com_chordly_playback_loopmix_LoopMixRenderer_nativeSetDeck(
     jdouble preroll, jfloat level) {
   Deck* deck = DeckOf(handle, index);
   if (deck == nullptr) return;
-  const jsize frames = std::min(env->GetArrayLength(left), env->GetArrayLength(right));
+  const jsize frames = std::min(Length(env, left), Length(env, right));
   deck->left.resize(frames);
   deck->right.resize(frames);
-  env->GetFloatArrayRegion(left, 0, frames, deck->left.data());
-  env->GetFloatArrayRegion(right, 0, frames, deck->right.data());
+  if (frames > 0) {
+    env->GetFloatArrayRegion(left, 0, frames, deck->left.data());
+    env->GetFloatArrayRegion(right, 0, frames, deck->right.data());
+  }
   deck->regionStart = regionStart;
   deck->loopStart = loopStart;
   deck->loopEnd = loopEnd;
   deck->releaseAt = releaseAt;
-  const jsize knots = std::min(env->GetArrayLength(knotFrames), env->GetArrayLength(knotPositions));
+  const jsize knots = std::min(Length(env, knotFrames), Length(env, knotPositions));
   deck->knotTimes.resize(knots);
   deck->knotPositions.resize(knots);
-  env->GetDoubleArrayRegion(knotFrames, 0, knots, deck->knotTimes.data());
-  env->GetDoubleArrayRegion(knotPositions, 0, knots, deck->knotPositions.data());
+  if (knots > 0) {
+    env->GetDoubleArrayRegion(knotFrames, 0, knots, deck->knotTimes.data());
+    env->GetDoubleArrayRegion(knotPositions, 0, knots, deck->knotPositions.data());
+  }
   deck->runOn = runOn;
   deck->stopAt = stopAt;
   deck->preroll = preroll;
@@ -73,11 +81,13 @@ Java_com_chordly_playback_loopmix_LoopMixRenderer_nativeSetEnvelope(
   if (deck == nullptr) return;
   Envelope* envelope = kind == 0 ? &deck->gain : kind == 1 ? &deck->lowDb : kind == 2 ? &deck->highPassHz : nullptr;
   if (envelope == nullptr) return;
-  const jsize points = std::min(env->GetArrayLength(times), env->GetArrayLength(values));
+  const jsize points = std::min(Length(env, times), Length(env, values));
   envelope->times.resize(points);
   envelope->values.resize(points);
-  env->GetDoubleArrayRegion(times, 0, points, envelope->times.data());
-  env->GetFloatArrayRegion(values, 0, points, envelope->values.data());
+  if (points > 0) {
+    env->GetDoubleArrayRegion(times, 0, points, envelope->times.data());
+    env->GetFloatArrayRegion(values, 0, points, envelope->values.data());
+  }
   envelope->exponential = exponential;
 }
 
@@ -94,11 +104,15 @@ Java_com_chordly_playback_loopmix_LoopMixRenderer_nativeFirstFrame(JNIEnv*, jcla
 JNIEXPORT void JNICALL
 Java_com_chordly_playback_loopmix_LoopMixRenderer_nativeRender(
     JNIEnv* env, jclass, jlong handle, jlong frame, jfloatArray interleaved, jint offsetFrames, jint frames) {
-  if (handle == 0 || frames <= 0) return;
+  if (handle == 0 || interleaved == nullptr || frames <= 0 || offsetFrames < 0) return;
+  // Long arithmetic: an Int product would wrap for large offsets.
+  const jlong lastFrame = static_cast<jlong>(offsetFrames) + static_cast<jlong>(frames);
+  const jlong required = 2LL * lastFrame;
+  if (required > static_cast<jlong>(env->GetArrayLength(interleaved))) return;
   // Critical access: no copy of the block, and render() itself never calls back into Java.
   auto* samples = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(interleaved, nullptr));
   if (samples == nullptr) return;
-  From(handle)->render(frame, samples + 2 * offsetFrames, frames);
+  From(handle)->render(frame, samples + 2LL * static_cast<jlong>(offsetFrames), frames);
   env->ReleasePrimitiveArrayCritical(interleaved, samples, 0);
 }
 

@@ -44,8 +44,10 @@ Java_com_chordly_playback_smart_VocalSpectrogram_nativeCompute(
     jfloatArray left,
     jfloatArray right,
     jdouble sample_rate) {
+  if (left == nullptr || right == nullptr) return env->NewFloatArray(0);
   const jsize left_count = env->GetArrayLength(left);
   const jsize right_count = env->GetArrayLength(right);
+  if (left_count < 0 || right_count < 0) return env->NewFloatArray(0);
 
   std::vector<std::vector<float>> channels(2);
   channels[0].resize(static_cast<size_t>(left_count));

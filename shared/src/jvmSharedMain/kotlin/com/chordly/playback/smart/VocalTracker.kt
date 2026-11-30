@@ -48,7 +48,7 @@ object VocalSpectrogram {
      */
     fun compute(left: FloatArray, right: FloatArray, rate: Double = sampleRate): Spectrogram? {
         if (!available || left.isEmpty() || left.size != right.size) return null
-        val values = nativeCompute(left, right, rate)
+        val values = nativeCompute(left, right, rate) ?: return null
         if (values.isEmpty()) return null
         return Spectrogram(values, frames = values.size / (CHANNELS * bins), bins = bins)
     }
@@ -68,7 +68,7 @@ object VocalSpectrogram {
 
     const val CHANNELS = 2
 
-    @JvmStatic private external fun nativeCompute(left: FloatArray, right: FloatArray, rate: Double): FloatArray
+    @JvmStatic private external fun nativeCompute(left: FloatArray, right: FloatArray, rate: Double): FloatArray?
     @JvmStatic private external fun nativeBins(): Int
     @JvmStatic private external fun nativeSampleRate(): Double
     @JvmStatic private external fun nativeHop(): Int

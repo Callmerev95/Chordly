@@ -124,7 +124,9 @@ Java_com_chordly_playback_smart_TrackFeatures_nativeAnalyze(
     jfloatArray samples,
     jdouble sample_rate,
     jdouble duration) {
+  if (samples == nullptr) return nullptr;
   const jsize count = env->GetArrayLength(samples);
+  if (count < 0) return nullptr;
   std::vector<float> input(static_cast<size_t>(count));
   if (count > 0) {
     env->GetFloatArrayRegion(samples, 0, count, input.data());
@@ -193,7 +195,9 @@ Java_com_chordly_playback_smart_TrackFeatures_nativeResample(
     jfloatArray samples,
     jdouble input_rate,
     jdouble output_rate) {
+  if (samples == nullptr) return env->NewFloatArray(0);
   const jsize count = env->GetArrayLength(samples);
+  if (count < 0) return env->NewFloatArray(0);
   std::vector<float> input(static_cast<size_t>(count));
   if (count > 0) {
     env->GetFloatArrayRegion(samples, 0, count, input.data());

@@ -59,7 +59,7 @@ object MelSpectrogram {
      */
     fun compute(samples: FloatArray, sampleRate: Double = this.sampleRate): Spectrogram? {
         if (!available || samples.isEmpty()) return null
-        val values = nativeCompute(samples, sampleRate)
+        val values = nativeCompute(samples, sampleRate) ?: return null
         if (values.isEmpty()) return null
         return Spectrogram(values = values, frames = values.size / mels, mels = mels)
     }
@@ -93,15 +93,15 @@ object MelSpectrogram {
      */
     fun resample(samples: FloatArray, inputRate: Double, outputRate: Double = sampleRate): FloatArray? {
         if (!available || samples.isEmpty() || inputRate <= 0 || outputRate <= 0) return null
-        return nativeResample(samples, inputRate, outputRate).takeIf { it.isNotEmpty() }
+        return nativeResample(samples, inputRate, outputRate)?.takeIf { it.isNotEmpty() }
     }
 
-    @JvmStatic private external fun nativeCompute(samples: FloatArray, sampleRate: Double): FloatArray
+    @JvmStatic private external fun nativeCompute(samples: FloatArray, sampleRate: Double): FloatArray?
     @JvmStatic private external fun nativeResample(
         samples: FloatArray,
         inputRate: Double,
         outputRate: Double,
-    ): FloatArray
+    ): FloatArray?
     @JvmStatic private external fun nativeMelCount(): Int
     @JvmStatic private external fun nativeSampleRate(): Double
     @JvmStatic private external fun nativeHop(): Int

@@ -80,7 +80,7 @@ object TrackFeatures {
      */
     fun resample(samples: FloatArray, inputRate: Double, outputRate: Double = sampleRate): FloatArray? {
         if (!available || samples.isEmpty() || inputRate <= 0 || outputRate <= 0) return null
-        return nativeResample(samples, inputRate, outputRate).takeIf { it.isNotEmpty() }
+        return nativeResample(samples, inputRate, outputRate)?.takeIf { it.isNotEmpty() }
     }
 
     /** The subset of the analyzer's output the transition policy reads. */
@@ -176,7 +176,7 @@ object TrackFeatures {
         samples: FloatArray,
         sampleRate: Double,
         duration: Double,
-    ): String
+    ): String?
 
     @JvmStatic private external fun nativeSampleRate(): Double
 
@@ -184,5 +184,5 @@ object TrackFeatures {
         samples: FloatArray,
         inputRate: Double,
         outputRate: Double,
-    ): FloatArray
+    ): FloatArray?
 }
