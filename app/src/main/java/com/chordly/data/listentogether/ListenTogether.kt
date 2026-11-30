@@ -372,6 +372,30 @@ object ListenTogether {
     }
 
     /**
+     * Whether a persisted server preference is the old built-in default rather
+     * than a server the user chose, and should be dropped so [defaultServer]
+     * (the new deployment) takes over.
+     *
+     * Pure so it can be unit-tested without Android. A migration never runs
+     * mid-party: the address must not change under an active session or a live
+     * socket.
+     */
+    internal fun shouldMigrateServerPreference(
+        rawSaved: String?,
+        activeParty: Boolean,
+        connectionLive: Boolean,
+        legacyDefault: String = LEGACY_DEFAULT_SERVER,
+        currentDefault: String = defaultServer,
+    ): Boolean {
+        if (activeParty || connectionLive) return false
+        val normalized = when (val res = parseAndNormalizeServerUrl(rawSaved?.trim().orEmpty())) {
+            is ServerUrlValidationResult.Valid -> res.normalizedUrl
+            is ServerUrlValidationResult.Invalid -> return false
+        }
+        return normalized.isNotBlank() && normalized == legacyDefault && normalized != currentDefault
+    }
+
+    /**
      * The dynamic server currently determined to be healthy and available for IDLE operations.
      * Probes custom server first if configured; falls back to [defaultServer] if custom is down.
      */
@@ -694,7 +718,22 @@ object ListenTogether {
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val rawSaved = prefs.getString(KEY_SERVER, null)?.trim().orEmpty()
+        val savedServer = prefs.getString(KEY_SERVER, null)?.trim().orEmpty()
+        val snapshot = _state.value
+        val rawSaved = if (
+            shouldMigrateServerPreference(
+                rawSaved = savedServer,
+                activeParty = snapshot.inParty,
+                connectionLive = snapshot.connection == Connection.LIVE,
+            )
+        ) {
+            // The old built-in default, not a choice the user made: drop it once
+            // so the new deployment's [defaultServer] takes over.
+            prefs.edit().remove(KEY_SERVER).apply()
+            ""
+        } else {
+            savedServer
+        }
         val normalizedSaved = when (val res = parseAndNormalizeServerUrl(rawSaved)) {
             is ServerUrlValidationResult.Valid -> res.normalizedUrl
             is ServerUrlValidationResult.Invalid -> ""
@@ -1775,6 +1814,14 @@ object ListenTogether {
     private const val TAG = "ListenTogether"
     private const val PREFS = "chordly_listen_together"
     private const val KEY_SERVER = "server_url"
+
+    /**
+     * The built-in party server this build shipped before the move to Chordly's
+     * own deployment. A saved preference equal to it is the old default rather
+     * than a server the user chose, so [init] drops it once and lets
+     * [defaultServer] take over.
+     */
+    private const val LEGACY_DEFAULT_SERVER = "https://bitchord-listen-together.onrender.com"
 
     /** What a redacted address reads as. Not a hostname, so it cannot be resolved back. */
     private const val SERVER_PLACEHOLDER = "<party server>"

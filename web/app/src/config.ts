@@ -7,7 +7,10 @@ export const config = {
   extensionFirefoxUrl: import.meta.env.VITE_EXTENSION_FIREFOX_URL || '/downloads/chordly-extension-firefox.zip',
   /** The version the zips above hold, for the "update available" notice. */
   extensionManifestUrl: import.meta.env.VITE_EXTENSION_MANIFEST_URL || '/downloads/extension.json',
-  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/Callmerev95/Chordly-release/releases/latest',
+  /** The universal APK of the latest release, so the link never pins a version. */
+  androidAppUrl:
+    import.meta.env.VITE_ANDROID_APP_URL ||
+    'https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk',
   /** The Listen Together server. vite.config.ts refuses a production build without it. */
   partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
 } as const;

@@ -1,7 +1,9 @@
 /**
  * Party invites: `https://chordly-party.thevibehosting.com/invite/<CODE>`,
- * optionally `?server=<custom server>`, and `bitchord://party/<CODE>`. On the
- * web the first is a route of this app (`/invite/:code`).
+ * optionally `?server=<custom server>`, and `chordly://party/<CODE>`. The
+ * legacy `bitchord://party/<CODE>` scheme is still parsed for one release so
+ * links already shared keep working; new links always use `chordly://`. On the
+ * web the https form is a route of this app (`/invite/:code`).
  */
 
 export const INVITE_ORIGIN = 'https://chordly-party.thevibehosting.com';
@@ -32,7 +34,7 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
     return null;
   }
   const server = sanitizeServerUrl(url.searchParams.get('server'));
-  if (url.protocol === 'bitchord:' && url.host.toLowerCase() === 'party') {
+  if ((url.protocol === 'chordly:' || url.protocol === 'bitchord:') && url.host.toLowerCase() === 'party') {
     const code = cleanCode(url.pathname.replace(/^\/+|\/+$/g, '') || url.searchParams.get('code') || '');
     return code ? { code, serverUrl: server } : null;
   }

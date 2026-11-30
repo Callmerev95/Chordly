@@ -247,10 +247,35 @@
                 <data android:host="youtu.be" />
             </intent-filter>
 
-            <!-- Public Listen Together invites. autoVerify makes a tap open
-                 BitChord directly once the domain publishes its assetlinks
-                 association for the production signing certificate. -->
-            <intent-filter android:autoVerify="true">
+            <!-- Public Listen Together invites on Chordly's own party server.
+                 No autoVerify: the domain does not publish
+                 /.well-known/assetlinks.json yet, so a tap opens the browser
+                 (the same invite page the web player links to). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="chordly-party.thevibehosting.com"
+                    android:pathPattern="/invite/......" />
+            </intent-filter>
+
+            <!-- Custom scheme for Listen Together invites. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="chordly"
+                    android:host="party" />
+            </intent-filter>
+
+            <!-- @deprecated Legacy upstream invite host and scheme, kept for one
+                 release so links already shared still open the app. No
+                 autoVerify: the old domain never published an assetlinks
+                 association for this certificate. Drop after the next release. -->
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -259,8 +284,6 @@
                     android:host="bitchord.kushagrasingh.in"
                     android:pathPattern="/invite/......" />
             </intent-filter>
-
-            <!-- Custom scheme for Listen Together invites on custom server deployments. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
