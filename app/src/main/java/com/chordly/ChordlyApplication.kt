@@ -38,6 +38,8 @@ import com.chordly.data.innertube.Innertube
 import com.chordly.data.innertube.AndroidStreamHooks
 import com.chordly.data.listentogether.ListenTogether
 import com.chordly.data.scrobbling.LastFM
+import com.chordly.data.scrobbling.ScrobbleOutbox
+import com.chordly.data.scrobbling.ScrobbleRetry
 import com.chordly.data.settings.AppSettings
 import com.chordly.data.settings.SearchHistory
 import com.chordly.data.sources.SourceRegistry
@@ -146,6 +148,9 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Durable scrobble queue: opened before any service can enqueue, and
+        // before the retry engine that reads it.
+        ScrobbleOutbox.init(this)
         // Automix's ONNX weights are downloaded, not shipped; this starts the
         // fetch if Automix is already on, and watches the setting for a turn-on.
         com.chordly.playback.smart.AutomixModels.install(this)
@@ -217,6 +222,9 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         }
         // Initialize LastFM with saved settings if available
         initLastfm()
+        // After LastFM.configure, so a queued listen sends with the current
+        // account rather than the empty default.
+        ScrobbleRetry.init(this)
         // The public "apps open right now" count; see Presence.
         com.chordly.data.presence.AndroidPresence.install(this)
         backgroundInit.join()

@@ -140,6 +140,7 @@ import com.chordly.data.model.isUnresolvedSpotify
 import com.chordly.data.scrobbling.LastFM
 import com.chordly.data.scrobbling.ListenBrainzManager
 import com.chordly.data.scrobbling.ScrobbleManager
+import com.chordly.data.scrobbling.ScrobbleRetry
 import com.chordly.data.settings.AppSettings
 import com.chordly.data.settings.AudioQuality
 import com.chordly.data.settings.BitPerfectMode
@@ -8504,9 +8505,17 @@ class PlaybackService : MediaLibraryService() {
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
-        scope.launch {
-            ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
-        }
+        // Synchronous by design: the queue write must complete before the
+        // service scope is cancelled, and the retry engine owns the network.
+        ListenBrainzManager.queueFinished(
+            lbToken,
+            song,
+            startMs,
+            endMs,
+            durationMs,
+            AppSettings.listenBrainzPrimaryArtistOnly.value,
+        )
+        ScrobbleRetry.kick()
     }
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
@@ -8592,19 +8601,11 @@ class PlaybackService : MediaLibraryService() {
         // should still reach ListenBrainz.
         val lastSong = listenBrainzSong
         if (lastSong != null && listenBrainzStartMs > 0L) {
-            val lbEnabled =
-                AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
-            val lbToken = AppSettings.listenBrainzToken.value
-            if (lbEnabled && lbToken.isNotBlank()) {
-                val lastStart = listenBrainzStartMs
-                val lastDuration = player?.duration?.takeIf { it > 0 }
-                CoroutineScope(Dispatchers.IO).launch {
-                    ListenBrainzManager.submitFinished(
-                        lbToken, lastSong, lastStart, System.currentTimeMillis(), lastDuration,
-                        AppSettings.listenBrainzPrimaryArtistOnly.value,
-                    )
-                }
-            }
+            submitListenBrainzFinished(
+                lastSong,
+                listenBrainzStartMs,
+                player?.duration?.takeIf { it > 0 },
+            )
         }
         scrobbleManager?.destroy()
         scrobbleManager = null

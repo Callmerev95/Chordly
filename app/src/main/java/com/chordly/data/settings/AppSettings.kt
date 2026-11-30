@@ -14,6 +14,9 @@ import com.chordly.data.canvas.SpotifyToken
 import com.chordly.data.innertube.StreamResolver
 import com.chordly.data.lyrics.LyricsSource
 import com.chordly.data.sources.SourceKind
+import com.chordly.data.scrobbling.ScrobbleOutbox
+import com.chordly.data.scrobbling.ScrobbleProvider
+import com.chordly.data.scrobbling.ScrobbleRetry
 import com.chordly.playback.EqLayout
 import com.chordly.playback.EqualizerPreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1846,6 +1849,7 @@ object AppSettings {
     fun setLastfmEnabled(value: Boolean) {
         lastfmEnabled.value = value
         prefs.edit().putBoolean(KEY_LASTFM_ENABLED, value).apply()
+        if (value && lastfmScrobbleEnabled.value) kickPendingScrobbles()
     }
 
     fun setLastfmUsername(value: String) {
@@ -1854,8 +1858,14 @@ object AppSettings {
     }
 
     fun setLastfmSessionKey(value: String) {
+        val previous = lastfmSessionKey.value
         lastfmSessionKey.value = value
         putSecret(KEY_LASTFM_SESSION_KEY, value)
+        reconcileScrobbleAccount(
+            ScrobbleProvider.LASTFM,
+            previous,
+            value,
+        ) { lastfmEnabled.value && lastfmScrobbleEnabled.value }
     }
 
     fun setLastfmApiKey(value: String) {
@@ -1886,6 +1896,7 @@ object AppSettings {
             .putBoolean(KEY_LASTFM_SCROBBLE_ENABLED, value)
             .putBoolean(KEY_LASTFM_NOW_PLAYING, if (value) lastfmNowPlaying.value else false)
             .apply()
+        if (value && lastfmEnabled.value) kickPendingScrobbles()
     }
 
     fun setLastfmNowPlaying(value: Boolean) {
@@ -1962,11 +1973,43 @@ object AppSettings {
     fun setListenBrainzEnabled(value: Boolean) {
         listenBrainzEnabled.value = value
         prefs.edit().putBoolean(KEY_LISTENBRAINZ_ENABLED, value).apply()
+        if (value) kickPendingScrobbles()
     }
 
     fun setListenBrainzToken(value: String) {
+        val previous = listenBrainzToken.value
         listenBrainzToken.value = value
         putSecret(KEY_LISTENBRAINZ_TOKEN, value)
+        reconcileScrobbleAccount(
+            ScrobbleProvider.LISTENBRAINZ,
+            previous,
+            value,
+        ) { listenBrainzEnabled.value }
+    }
+
+    /**
+     * A credential change means the queue now belongs to an account that is no
+     * longer connected, so it is dropped rather than sent under the new one.
+     * Re-saving the same credential is a no-op apart from a flush attempt.
+     */
+    private fun reconcileScrobbleAccount(
+        provider: ScrobbleProvider,
+        previousCredential: String,
+        nextCredential: String,
+        canSend: () -> Boolean,
+    ) {
+        if (!ScrobbleOutbox.isInstalled()) return
+        if (ScrobbleOutbox.credentialChanged(previousCredential, nextCredential)) {
+            ScrobbleOutbox.clearIfInstalled(provider)
+            ScrobbleRetry.outboxChanged()
+            return
+        }
+        if (canSend()) kickPendingScrobbles()
+    }
+
+    private fun kickPendingScrobbles() {
+        if (!ScrobbleOutbox.isInstalled()) return
+        if (!ScrobbleOutbox.shared.isEmpty()) ScrobbleRetry.kick()
     }
 
     fun setListenBrainzPrimaryArtistOnly(value: Boolean) {

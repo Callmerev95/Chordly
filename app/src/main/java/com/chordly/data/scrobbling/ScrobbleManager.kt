@@ -2,6 +2,7 @@ package com.chordly.data.scrobbling
 
 import com.chordly.data.DebugLog as Log
 import com.chordly.data.model.Song
+import com.chordly.data.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -10,11 +11,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-class ScrobbleManager(
+internal class ScrobbleManager(
     private val scope: CoroutineScope,
     var minSongDuration: Int = 30,
     var scrobbleDelayPercent: Float = 0.5f,
     var scrobbleDelaySeconds: Int = 180,
+    private val outbox: ScrobbleOutbox = ScrobbleOutbox.shared,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private var scrobbleJob: Job? = null
     private var scrobbleRemainingMillis: Long = 0L
@@ -37,7 +40,7 @@ class ScrobbleManager(
         durationMs: Long? = null,
     ) {
         if (song == null) return
-        songStartedAt = System.currentTimeMillis() / 1000
+        songStartedAt = clock() / 1000
         songStarted = true
         startScrobbleTimer(song, durationMs)
         if (useNowPlaying) {
@@ -115,21 +118,25 @@ class ScrobbleManager(
     }
 
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
-        val scrobbleArtist = song.artist.forScrobble()
-        scope.launch {
-            LastFM
-                .scrobble(
-                    artist = scrobbleArtist,
-                    track = song.title,
-                    duration = durationSeconds,
-                    timestamp = songStartedAt,
-                    album = song.albumName,
-                ).onSuccess {
-                    Log.d(TAG, "Scrobbled: ${song.title} by ${song.artist}")
-                }.onFailure { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                    Log.e(TAG, "Failed to scrobble: ${song.title}", throwable)
-                }
+        if (!AppSettings.scrobblingAvailable ||
+            !AppSettings.lastfmEnabled.value ||
+            !AppSettings.lastfmScrobbleEnabled.value
+        ) {
+            return
+        }
+        val sessionKey = LastFM.currentConfig().sessionKey
+        if (!LastFM.isInitialized() || sessionKey.isNullOrBlank()) return
+        val entry = ScrobbleEntry.lastFm(
+            fingerprint = ScrobbleOutbox.fingerprint(sessionKey),
+            timestamp = songStartedAt,
+            artist = song.artist.forScrobble(),
+            track = song.title,
+            album = song.albumName,
+            durationSeconds = durationSeconds.takeIf { it > 0 },
+        )
+        if (outbox.enqueue(entry)) {
+            Log.d(TAG, "Queued scrobble: ${song.title} by ${song.artist}")
+            ScrobbleRetry.kick()
         }
     }
 
