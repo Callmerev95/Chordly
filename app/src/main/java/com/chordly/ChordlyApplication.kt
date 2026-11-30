@@ -17,6 +17,8 @@ import coil3.svg.SvgDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.chordly.auth.AuthStore
+import com.chordly.auth.AccountTransitionAction
+import com.chordly.auth.AccountTransitionRules
 import com.chordly.data.DebugLog
 import com.chordly.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
@@ -104,6 +106,7 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
+        recoverAccountTransition(authStore)
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
@@ -298,6 +301,28 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
     private val emulatedGpu: Boolean by lazy {
         listOf("/vendor/lib64", "/vendor/lib", "/system/lib64", "/system/lib")
             .any { java.io.File("$it/egl/libEGL_emulation.so").exists() }
+    }
+
+    private fun recoverAccountTransition(store: AuthStore) {
+        val pending = store.pendingTransition() ?: return
+        val sessions = store.sessions
+        val available = sessions.map { it.accountId }.toSet()
+        when (val action = AccountTransitionRules.action(pending, store.activeAccountId, available)) {
+            AccountTransitionAction.Clear -> store.clearTransition()
+            is AccountTransitionAction.Rollback -> {
+                action.toAccountId?.let { accountId ->
+                    val session = sessions.firstOrNull { it.accountId == accountId }
+                    val profile = session?.profiles?.firstOrNull { it.profileId == session.activeProfileId }
+                        ?: session?.profiles?.firstOrNull()
+                    if (session != null) {
+                        store.select(session.accountId, profile?.profileId)
+                        store.cookie = session.cookie
+                    }
+                }
+                store.clearTransition()
+            }
+            is AccountTransitionAction.Resume, AccountTransitionAction.Noop -> Unit
+        }
     }
 
     private fun initLastfm() {

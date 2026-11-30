@@ -11,6 +11,10 @@ import com.chordly.auth.YouTubeProfile
 import com.chordly.auth.profileId
 import com.chordly.auth.sessionId
 import com.chordly.auth.adjacentProfile
+import com.chordly.auth.AccountTransitionRules
+import com.chordly.auth.BrowserSession
+import com.chordly.auth.detachOldAccount
+import com.chordly.data.listentogether.ListenTogether
 import com.chordly.data.AppUpdateChecker
 import com.chordly.data.LocalMediaRepository
 import com.chordly.data.LikeState
@@ -625,6 +629,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val owned: Map<String, Boolean>,
     )
     private val listenerCache = mutableMapOf<String, ListenerSnapshot>()
+
+    @Volatile
+    private var accountSwitchInFlight = false
 
     /**
      * Album / artist / playlist pages, as a stack — opening an artist from an
@@ -1645,6 +1652,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loadAccount()
             loadPlaylists()
         }
+        recoverPendingAccountTransition()
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
@@ -3615,6 +3623,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onComplete(false)
                 return@launch
             }
+            val wasSignedIn = _signedIn.value
+            if (wasSignedIn && oldAccountId != null && oldAccountId != accountId) {
+                runCatching { ListenTogether.leaveParty() }
+            }
             val previous = authStore.sessions.firstOrNull { it.accountId == accountId }
             val selectedProfileId = profileId(session.pageId, session.dataSyncId, account.name)
             val profile = YouTubeProfile(
@@ -3641,8 +3653,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 activeProfileId = profile.profileId,
             )
 
-            val wasSignedIn = _signedIn.value
-            if (wasSignedIn) cacheCurrentListener()
+            if (wasSignedIn) {
+                if (oldAccountId != null && oldAccountId != accountId) {
+                    forgetListenerCache(oldAccountId)
+                } else {
+                    cacheCurrentListener()
+                }
+            }
             authStore.upsertSession(stored)
             authStore.cookie = session.cookie // legacy compatibility only
             _googleAccounts.value = authStore.sessions
@@ -3676,7 +3693,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectProfile(accountId: String, selectedProfileId: String, supplied: YouTubeProfile? = null) {
         val source = _googleAccounts.value.firstOrNull { it.accountId == accountId } ?: return
         val profile = supplied ?: source.profiles.firstOrNull { it.profileId == selectedProfileId } ?: return
-        if (accountId == _activeAccountId.value && profile.profileId == _activeProfileId.value) return
+        if (accountId != _activeAccountId.value) {
+            switchAccount(accountId, profile.profileId)
+            return
+        }
+        if (profile.profileId == _activeProfileId.value) return
         cacheCurrentListener()
         val index = source.profiles.indexOfFirst { it.profileId == profile.profileId }
         val updatedProfiles = if (index >= 0) {
@@ -3713,9 +3734,91 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeAccount(accountId: String) {
         val fallback = authStore.removeAccount(accountId)
+        forgetListenerCache(accountId)
         _googleAccounts.value = authStore.sessions
         if (fallback == null) { signOut(); return }
         selectProfile(fallback.accountId, fallback.activeProfileId ?: fallback.profiles.firstOrNull()?.profileId ?: return)
+    }
+
+    fun switchAccount(targetAccountId: String, targetProfileId: String? = null) {
+        if (targetAccountId == _activeAccountId.value) return
+        val target = authStore.sessions.firstOrNull { it.accountId == targetAccountId } ?: return
+        if (!AccountTransitionRules.canStart(targetAccountId, target.profiles.size)) return
+        val requestedProfileId = targetProfileId ?: target.activeProfileId
+        val profile = target.profiles.firstOrNull { it.profileId == requestedProfileId }
+            ?: target.profiles.firstOrNull()
+            ?: return
+        if (accountSwitchInFlight) return
+        accountSwitchInFlight = true
+        viewModelScope.launch {
+            val from = _activeAccountId.value
+            authStore.beginTransition(from, targetAccountId)
+            try {
+                if (from != null) {
+                    detachOldAccount(
+                        from = from,
+                        to = targetAccountId,
+                        leaveParty = { runCatching { ListenTogether.leaveParty() } },
+                        purgeListener = { forgetListenerCache(from) },
+                        clearState = { clearListenerState() },
+                        detachWebView = { BrowserSession.clearGoogleCookies() },
+                    )
+                }
+                val session = authStore.sessions.firstOrNull { it.accountId == targetAccountId }
+                    ?: return@launch
+                val activeProfile = session.profiles.firstOrNull { it.profileId == profile.profileId }
+                    ?: session.profiles.firstOrNull()
+                    ?: return@launch
+                authStore.upsertSession(
+                    session.copy(activeProfileId = activeProfile.profileId),
+                    activate = false,
+                )
+                authStore.select(targetAccountId, activeProfile.profileId)
+                _googleAccounts.value = authStore.sessions
+                _activeAccountId.value = targetAccountId
+                _activeProfileId.value = activeProfile.profileId
+                authStore.cookie = session.cookie
+                Innertube.cookie = session.cookie
+                Innertube.selectChannel(
+                    activeProfile.pageId,
+                    activeProfile.dataSyncId,
+                    activeProfile.authUser,
+                )
+                _selectedChannelKey.value = activeProfile.profileId
+                _selectedChannelName.value = activeProfile.name
+                _signedIn.value = AuthStore.hasApiSid(session.cookie)
+                StreamResolver.onSessionChanged()
+                clearListenerState(restoreCached = true)
+                reloadForAccount()
+                authStore.clearTransition()
+            } catch (e: Throwable) {
+                Log.e("Chordly", "account switch to $targetAccountId failed: ${e.message}")
+            } finally {
+                accountSwitchInFlight = false
+            }
+        }
+    }
+
+    private fun recoverPendingAccountTransition() {
+        val transition = authStore.pendingTransition() ?: return
+        if (AccountTransitionRules.shouldClear(transition, _activeAccountId.value)) {
+            authStore.clearTransition()
+            return
+        }
+        val available = authStore.sessions.map { it.accountId }.toSet()
+        viewModelScope.launch {
+            when {
+                AccountTransitionRules.isRecoverable(transition, available) -> {
+                    switchAccount(transition.to)
+                }
+                AccountTransitionRules.rollbackTarget(transition, available) != null -> {
+                    val source = transition.from
+                    authStore.clearTransition()
+                    if (source != null && source in available) switchAccount(source)
+                }
+                else -> authStore.clearTransition()
+            }
+        }
     }
 
     private fun persistDetectedProfiles(channels: List<AccountChannel>) {
@@ -3766,7 +3869,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun listenerKey(): String? = _activeAccountId.value?.let { accountId ->
-        _activeProfileId.value?.let { profileId -> "$accountId:$profileId" }
+        _activeProfileId.value?.let { profileId -> listenerCacheKey(accountId, profileId) }
+    }
+
+    private fun forgetListenerCache(accountId: String) {
+        listenerCache.keys -= listenerCacheKeysOf(listenerCache.keys, accountId)
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
@@ -3817,6 +3924,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
+        viewModelScope.launch { runCatching { ListenTogether.leaveParty() } }
+        listenerCache.clear()
         authStore.signOut()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
@@ -3869,6 +3978,11 @@ internal suspend fun <T : Any> retryingOrNull(waitsMs: LongArray, attempt: suspe
     }
     return null
 }
+
+internal fun listenerCacheKey(accountId: String, profileId: String): String = "$accountId:$profileId"
+
+internal fun listenerCacheKeysOf(keys: Collection<String>, accountId: String): List<String> =
+    keys.filter { key -> key.startsWith("$accountId:") }
 
 /**
  * What one lyrics lookup for the playing track was made under. The order and

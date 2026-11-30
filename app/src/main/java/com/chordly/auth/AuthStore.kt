@@ -23,6 +23,20 @@ class AuthStore(context: Context) {
     private val prefs: SharedPreferences =
         EncryptedPrefs.open(context, "chordly_auth", "chordly_auth_plain")
 
+    private val transitionJournal = AccountTransitionJournal(
+        fromKey = KEY_PENDING_TRANSITION_FROM,
+        toKey = KEY_PENDING_TRANSITION_TO,
+        startedKey = KEY_TRANSITION_STARTED_AT,
+        readString = { prefs.getString(it, null) },
+        writeString = { key, value ->
+            prefs.edit().apply {
+                if (value == null) remove(key) else putString(key, value)
+            }.apply()
+        },
+        readLong = { prefs.getLong(it, 0L) },
+        writeLong = { key, value -> prefs.edit().putLong(key, value).apply() },
+    )
+
     var cookie: String?
         get() = prefs.getString(KEY_COOKIE, null)
         set(value) = prefs.edit().putString(KEY_COOKIE, value).apply()
@@ -199,6 +213,14 @@ class AuthStore(context: Context) {
         clearChannel()
     }
 
+    fun beginTransition(from: String?, to: String) = transitionJournal.begin(from, to)
+
+    fun clearTransition() = transitionJournal.clear()
+
+    fun hasPendingTransition(): Boolean = transitionJournal.hasPending()
+
+    fun pendingTransition(): AccountTransition? = transitionJournal.pending()
+
     /**
      * Signs out of YouTube Music only — the Discord login is a separate account.
      */
@@ -206,6 +228,7 @@ class AuthStore(context: Context) {
         prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
             .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()
         clearChannel()
+        clearTransition()
         // The in-app browser keeps its own copy of the Google login, and a
         // sign-out that leaves it in place is not one: the next sign-in is
         // waved straight through as the account just signed out of, with no
@@ -244,6 +267,9 @@ class AuthStore(context: Context) {
         private const val KEY_CHANNEL_DATASYNC_ID = "channel_datasync_id"
         private const val KEY_CHANNEL_NAME = "channel_name"
         private const val KEY_CHANNEL_AUTH_USER = "channel_auth_user"
+        private const val KEY_PENDING_TRANSITION_FROM = "pending_transition_from"
+        private const val KEY_PENDING_TRANSITION_TO = "pending_transition_to"
+        private const val KEY_TRANSITION_STARTED_AT = "transition_started_at"
         private const val KEY_DISCORD_TOKEN = "discord_token"
         private const val KEY_WEBDAV_PASSWORD = "webdav_password"
         private const val KEY_SMB_PASSWORD = "smb_password"
