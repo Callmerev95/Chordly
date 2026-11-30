@@ -88,6 +88,7 @@ import com.chordly.playback.audio.DirectAudioProbe
 import com.chordly.playback.audio.OutputNegotiator
 import com.chordly.playback.audio.PcmEncoding
 import com.chordly.playback.audio.SourceDescriptor
+import com.chordly.playback.audio.bitperfect.AndroidIdleReleaseScheduler
 import com.chordly.playback.audio.bitperfect.BitPerfectAudioSink
 import com.chordly.playback.audio.bitperfect.BitPerfectOutput
 import com.chordly.playback.audio.bitperfect.BitPerfectRoutingSink
@@ -7613,7 +7614,13 @@ class PlaybackService : MediaLibraryService() {
             )
             // In front of everything above: a track the bit-perfect output can
             // carry skips the DSP chain and Media3's sink altogether.
-            return BitPerfectRoutingSink(precision, BitPerfectAudioSink(BitPerfectOutput.forContext(context)))
+            return BitPerfectRoutingSink(
+                precision,
+                BitPerfectAudioSink(
+                    BitPerfectOutput.forContext(context),
+                    idleScheduler = AndroidIdleReleaseScheduler(),
+                ),
+            )
         }
     }
 
@@ -7884,10 +7891,8 @@ class PlaybackService : MediaLibraryService() {
         switchSessionPlayer(newActive, newCrossfade)
         applyOutputRoute()
         if (items.isNotEmpty()) newActive.prepare()
-        newActive.playWhenReady = playWhenReady
-
-        oldActive.release()
-        oldSpare.release()
+        // Retire both old focus owners before the new one starts playing.
+        retireThenStart(oldActive, oldSpare, newActive, playWhenReady)
         TrackLog.i(
             "AUDIO_OUT",
             "live output switch: ${if (enableFloat) "PCM_FLOAT" else "PCM_16BIT"}",
@@ -10793,6 +10798,13 @@ internal fun safeCurrentIndex(current: Int, count: Int): Int =
 
 /** Version swaps are local-only; a remote speaker would be left playing the old cut. */
 internal fun shouldDeferVersionSwap(remoteSpeakerActive: Boolean): Boolean = remoteSpeakerActive
+
+/** Releases old focus owners before starting the replacement player. */
+internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActive: ExoPlayer, playWhenReady: Boolean) {
+    oldActive.release()
+    oldSpare.release()
+    newActive.playWhenReady = playWhenReady
+}
 
 /** System/companion controllers that legitimately drive the media session. */
 private val TRUSTED_CONTROLLER_PACKAGES = setOf(

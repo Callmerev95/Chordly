@@ -14,6 +14,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -33,8 +34,13 @@ import android.util.Log
 internal object UsbDirectDevices {
 
     private const val TAG = "UsbDirectDevices"
+    private const val VOLUME_PREFS = "chordly_usb_volume"
+
+    /** Preference file used before the rename; read once, then removed. */
+    private const val LEGACY_VOLUME_PREFS = "bitchord_usb_volume"
 
     private var appContext: Context? = null
+    private var volumePrefs: SharedPreferences? = null
     private var permissionAction = ""
     private var requested: Int? = null
     private val descriptors = HashMap<Int, ByteArray>()
@@ -76,6 +82,9 @@ internal object UsbDirectDevices {
         if (appContext != null) return
         val app = context.applicationContext
         appContext = app
+        val prefs = app.getSharedPreferences(VOLUME_PREFS, Context.MODE_PRIVATE)
+        volumePrefs = prefs
+        migrateLegacyVolume(app, prefs)
         permissionAction = "${app.packageName}.USB_AUDIO_PERMISSION"
         val filter = IntentFilter(permissionAction).apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -86,6 +95,26 @@ internal object UsbDirectDevices {
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             app.registerReceiver(receiver, filter)
+        }
+    }
+
+    /**
+     * A level persisted by a build before the preference rename must survive
+     * the update: read it from the old file, write it under the new one, then
+     * remove the old file so the next start does nothing.
+     */
+    private fun migrateLegacyVolume(context: Context, prefs: SharedPreferences) {
+        val legacy = context.getSharedPreferences(LEGACY_VOLUME_PREFS, Context.MODE_PRIVATE)
+        val all = runCatching { legacy.all }.getOrNull() ?: return
+        if (all.isEmpty()) return
+        val copied = UsbVolumeIdentity.migrate(
+            legacy = all,
+            currentKeys = prefs.all.keys,
+            write = { key, db -> prefs.edit().putFloat(key, db).apply() },
+        )
+        if (copied > 0) {
+            legacy.edit().clear().apply()
+            Log.i(TAG, "Migrated $copied USB DAC volume level(s)")
         }
     }
 
@@ -133,10 +162,22 @@ internal object UsbDirectDevices {
     }
 
     @Synchronized
-    fun rememberedVolume(deviceId: Int): Double? = volumes[deviceId]
+    fun rememberedVolume(device: UsbDevice): Double? {
+        volumes[device.deviceId]?.let { return it }
+        val key = stableKey(device) ?: return null
+        val stored = volumePrefs?.getFloat("db:$key", Float.NaN)?.takeIf { it.isFinite() } ?: return null
+        volumes[device.deviceId] = stored.toDouble()
+        return stored.toDouble()
+    }
 
     @Synchronized
-    fun rememberVolume(deviceId: Int, db: Double) {
+    fun rememberVolume(deviceId: Int, key: String?, db: Double) {
+        if (!db.isFinite()) return
         volumes[deviceId] = db
+        if (key == null) return
+        volumePrefs?.edit()?.putFloat("db:$key", db.toFloat())?.apply()
     }
+
+    private fun stableKey(device: UsbDevice): String? =
+        runCatching { UsbVolumeIdentity.stableKey(device.serialNumber) }.getOrNull()
 }
