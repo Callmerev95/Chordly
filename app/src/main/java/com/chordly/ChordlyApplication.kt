@@ -168,11 +168,20 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
         OriginalVersion.init(this)
-        // What's already saved to Downloads, so the song menu can say so
-        // without a media-store query per row.
-        Downloads.init(this)
-        // After both of the things a check reads: the setting and the record.
-        PlaylistSync.init(this)
+        // What's already saved to Downloads, and the playlist sync that reads
+        // it. Both parsed on their own thread: [Downloads.init] decodes three
+        // JSON blobs whose size follows the size of someone's download library,
+        // and doing that between process start and the first frame is a cost
+        // that only grows with use.
+        //
+        // Started here rather than in [backgroundInit] because PlaylistSync
+        // reads a setting as well as the record, so it has to follow
+        // [AppSettings.init] above; joined below, so everything after startup —
+        // including the orphan reclamation, which treats the record as its list
+        // of live files — still sees a fully loaded one.
+        val recordInit = thread(name = "startup-records") {
+            Downloads.init(this)
+        }
         // Before anything could run a scheduled backup: its worker reads the
         // account and the schedule this loads.
         com.chordly.data.backup.DriveBackup.init(this)
@@ -211,6 +220,23 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         // The public "apps open right now" count; see Presence.
         com.chordly.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        recordInit.join()
+        // Deliberately still on the main thread: init registers a lifecycle
+        // observer, and Android refuses addObserver off it. The join above is
+        // what lets it read a record that is already loaded rather than racing
+        // the decode.
+        PlaylistSync.init(this)
+        // Offline packages no record points at are reclaimed away from the
+        // startup path: a save interrupted by process death, or a re-download
+        // whose directory moved, leaves the whole package — segments, lyrics
+        // and cover — with nothing that will ever read it. Deliberately after
+        // [Downloads.init] (the record is the reference) and off the joined
+        // thread, because deleting files is not something the first frame should
+        // wait for, and the age guard means nothing in flight can match.
+        CoroutineScope(Dispatchers.IO).launch {
+            Downloads.reclaimOrphanedPackages(this@ChordlyApplication)
+            Downloads.reclaimOrphanedArtwork(this@ChordlyApplication)
+        }
     }
 
     /**
