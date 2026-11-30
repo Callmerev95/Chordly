@@ -20,7 +20,8 @@ class LocaleStringsTest(private val tag: String) {
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
-        fun locales(): List<String> = SUPPORTED_LANGUAGES.map { it.tag }.filter { it != "en" }
+        fun locales(): List<String> = SUPPORTED_LANGUAGES.map { it.tag }.filter { it != "en" } +
+            listOf("zh-Hant", "zh-HK")
 
         private val resDir: File by lazy {
             val projectRoot = File(".").canonicalFile
@@ -62,6 +63,8 @@ class LocaleStringsTest(private val tag: String) {
         internal fun tagToQualifier(tag: String): String = when (tag) {
             "zh-CN" -> "zh"
             "zh-TW" -> "zh-rTW"
+            "zh-Hant" -> "b+zh+Hant"
+            "zh-HK" -> "zh-rHK"
             else -> tag
         }
     }
