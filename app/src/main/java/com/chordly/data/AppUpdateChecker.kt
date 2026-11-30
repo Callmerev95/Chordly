@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.chordly.BuildConfig
 import com.chordly.data.DebugLog as Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AppUpdateChecker {
 
@@ -46,6 +49,8 @@ object AppUpdateChecker {
     private const val KEY_DOWNLOAD_VERSION = "update_download_version"
     private const val KEY_DOWNLOAD_SIZE = "update_download_size"
     private const val KEY_DOWNLOAD_SHA = "update_download_sha256"
+    private const val KEY_DOWNLOAD_STARTED = "update_download_started_at"
+    private const val KEY_LAST_CHECK = "update_last_check_at"
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Callmerev95/Chordly-release/releases/latest"
@@ -53,7 +58,14 @@ object AppUpdateChecker {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val checkInFlight = AtomicBoolean(false)
     private var pollingJob: Job? = null
+
+    private sealed interface CheckAttempt {
+        data object Ok : CheckAttempt
+        data class HttpFailure(val code: Int?) : CheckAttempt
+        data object ParseFailure : CheckAttempt
+    }
 
     private val _available = MutableStateFlow<UpdateInfo?>(null)
     val available = _available.asStateFlow()
@@ -85,19 +97,74 @@ object AppUpdateChecker {
         return if (file.exists() && file.length() > 0) file else null
     }
 
-    suspend fun check() = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url(LATEST_RELEASE_URL)
-                .header("Accept", "application/vnd.github+json")
-                .build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                Log.d(TAG, "release API HTTP ${response.code}")
-                if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
-            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+    suspend fun check(context: Context) = withContext(Dispatchers.IO) {
+        if (!checkInFlight.compareAndSet(false, true)) return@withContext
+        try {
+            runCheck(context.applicationContext)
+        } finally {
+            checkInFlight.set(false)
+        }
+    }
+
+    private suspend fun runCheck(context: Context) {
+        var retries = 0
+        var parseRetried = false
+        while (true) {
+            val attempt = try {
+                checkOnce()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                Log.w(TAG, "update check transient failure", error)
+                CheckAttempt.HttpFailure(null)
+            } catch (error: Exception) {
+                Log.w(TAG, "update check parse failure", error)
+                CheckAttempt.ParseFailure
+            }
+            if (parseRetried && attempt != CheckAttempt.Ok) {
+                recordCheck(context)
+                return
+            }
+            when (attempt) {
+                CheckAttempt.Ok -> {
+                    recordCheck(context)
+                    return
+                }
+                is CheckAttempt.HttpFailure -> {
+                    val retryDelay = updateCheckRetryDelay(retries, attempt.code)
+                    if (retryDelay == null) {
+                        recordCheck(context)
+                        return
+                    }
+                    Log.d(TAG, "retrying update check in ${retryDelay}ms after HTTP ${attempt.code}")
+                    delay(retryDelay)
+                    retries++
+                }
+                CheckAttempt.ParseFailure -> {
+                    if (parseRetried) {
+                        recordCheck(context)
+                        return
+                    }
+                    parseRetried = true
+                    Log.w(TAG, "retrying update check once after a malformed response")
+                    delay(UPDATE_CHECK_RETRY_MILLIS_1)
+                }
+            }
+        }
+    }
+
+    private fun checkOnce(): CheckAttempt {
+        val request = Request.Builder()
+            .url(LATEST_RELEASE_URL)
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        Http.client.newCall(request).execute().use { response ->
+            Log.d(TAG, "release API HTTP ${response.code}")
+            if (!response.isSuccessful) return CheckAttempt.HttpFailure(response.code)
+            val body = response.body?.string() ?: return CheckAttempt.ParseFailure
+            val release = json.parseToJsonElement(body) as? JsonObject ?: return CheckAttempt.ParseFailure
+            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return CheckAttempt.ParseFailure
+            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return CheckAttempt.ParseFailure
             val asset = selectReleaseApk(
                 releaseAssets(release),
                 BuildConfig.UPDATE_APK_PREFIX,
@@ -121,9 +188,21 @@ object AppUpdateChecker {
                     apkSha256 = asset?.sha256,
                 )
             }
-        }.onFailure { error ->
-            Log.w(TAG, "update check failed", error)
+            return CheckAttempt.Ok
         }
+    }
+
+    private fun recordCheck(context: Context) {
+        getPrefs(context).edit()
+            .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun recheckIfStale(context: Context) {
+        val appContext = context.applicationContext
+        val lastCheck = getPrefs(appContext).getLong(KEY_LAST_CHECK, 0L)
+        if (!shouldRecheckUpdate(lastCheck, System.currentTimeMillis())) return
+        scope.launch { check(appContext) }
     }
 
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
@@ -174,11 +253,16 @@ object AppUpdateChecker {
         }
         val sha = parseSha256(info.apkSha256) ?: return
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
-
         val target = getApkFile(context, info.version)
-        if (target.exists()) {
-            target.delete()
+
+        if (_download.value is DownloadState.Ready &&
+            verifyApkOrDelete(target, info.apkSizeBytes, sha) == null
+        ) {
+            _download.value = DownloadState.Ready(target)
+            return
         }
+
+        cancelDownload(context)
 
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("Chordly v${info.version}")
@@ -187,16 +271,24 @@ object AppUpdateChecker {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, target.name)
 
-        val downloadId = dm.enqueue(request)
+        val downloadId = try {
+            dm.enqueue(request)
+        } catch (error: Exception) {
+            Log.w(TAG, "download enqueue failed", error)
+            _download.value = DownloadState.Failed("Tidak bisa memulai unduhan. Coba lagi.")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
         getPrefs(context).edit()
             .putLong(KEY_DOWNLOAD_ID, downloadId)
             .putString(KEY_DOWNLOAD_VERSION, info.version)
             .putLong(KEY_DOWNLOAD_SIZE, info.apkSizeBytes ?: -1L)
             .putString(KEY_DOWNLOAD_SHA, sha)
+            .putLong(KEY_DOWNLOAD_STARTED, startedAt)
             .apply()
 
         _download.value = DownloadState.Downloading(0f)
-        startPolling(context, downloadId, info.version, info.apkSizeBytes, sha)
+        startPolling(context, downloadId, info.version, info.apkSizeBytes, sha, startedAt)
     }
 
     private fun startPolling(
@@ -205,45 +297,124 @@ object AppUpdateChecker {
         version: String,
         expectedSize: Long?,
         expectedSha256: String?,
+        startedAtMillis: Long,
     ) {
         pollingJob?.cancel()
         pollingJob = scope.launch {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return@launch
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: run {
+                _download.value = DownloadState.Failed("Layanan unduhan tidak tersedia. Coba lagi.")
+                return@launch
+            }
+            val guard = UpdateDownloadGuard(startedAtMillis)
             while (isActive) {
-                val query = DownloadManager.Query().setFilterById(downloadId)
-                val cursor = dm.query(query)
-                if (cursor != null && cursor.moveToFirst()) {
-                    val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                    val status = if (statusIdx != -1) cursor.getInt(statusIdx) else -1
-                    when (status) {
-                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
-                            val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                            val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                            val soFar = if (soFarIdx != -1) cursor.getLong(soFarIdx) else 0L
-                            val total = if (totalIdx != -1) cursor.getLong(totalIdx) else 0L
-                            val fraction = if (total > 0) (soFar.toFloat() / total).coerceIn(0f, 1f) else 0f
-                            _download.value = DownloadState.Downloading(fraction)
+                val now = System.currentTimeMillis()
+                if (guard.timeout(now) != null) {
+                    failDownload(context, downloadId, version, "Unduhan melebihi batas waktu. Coba lagi.")
+                    return@launch
+                }
+                try {
+                    var verdict: DownloadPollVerdict = DownloadPollVerdict.Continue
+                    val cursor = dm.query(DownloadManager.Query().setFilterById(downloadId))
+                    try {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val status = if (statusIdx != -1) cursor.getInt(statusIdx) else -1
+                            when (status) {
+                                DownloadManager.STATUS_RUNNING,
+                                DownloadManager.STATUS_PENDING,
+                                DownloadManager.STATUS_PAUSED -> {
+                                    val soFarIdx =
+                                        cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                                    val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                                    val soFar = if (soFarIdx != -1) cursor.getLong(soFarIdx) else 0L
+                                    val total = if (totalIdx != -1) cursor.getLong(totalIdx) else 0L
+                                    val pollStatus = when (status) {
+                                        DownloadManager.STATUS_RUNNING -> DownloadPollStatus.Running
+                                        DownloadManager.STATUS_PENDING -> DownloadPollStatus.Pending
+                                        else -> DownloadPollStatus.Paused
+                                    }
+                                    verdict = guard.onActiveStatus(pollStatus, soFar, now)
+                                    if (verdict == DownloadPollVerdict.Continue) {
+                                        val fraction = if (total > 0) {
+                                            (soFar.toFloat() / total).coerceIn(0f, 1f)
+                                        } else {
+                                            0f
+                                        }
+                                        _download.value = DownloadState.Downloading(fraction)
+                                    }
+                                }
+                                DownloadManager.STATUS_SUCCESSFUL -> {
+                                    _download.value = verifiedDownload(
+                                        context,
+                                        version,
+                                        expectedSize,
+                                        expectedSha256,
+                                    )
+                                    return@launch
+                                }
+                                DownloadManager.STATUS_FAILED -> {
+                                    val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                                    val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
+                                    _download.value = DownloadState.Failed(downloadFailureMessage(reason))
+                                    return@launch
+                                }
+                                else -> {
+                                    verdict = guard.onMissingRow(now)
+                                }
+                            }
+                        } else {
+                            verdict = guard.onMissingRow(now)
                         }
-                        DownloadManager.STATUS_SUCCESSFUL -> {
-                            cursor.close()
-                            _download.value = verifiedDownload(context, version, expectedSize, expectedSha256)
-                            return@launch
-                        }
-                        DownloadManager.STATUS_FAILED -> {
-                            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                            val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
-                            cursor.close()
-                            _download.value = DownloadState.Failed("Download failed ($reason)")
-                            return@launch
-                        }
+                    } finally {
+                        cursor?.close()
                     }
-                    cursor.close()
-                } else {
-                    cursor?.close()
+                    when (verdict) {
+                        DownloadPollVerdict.Stalled -> {
+                            failDownload(context, downloadId, version, "Unduhan berhenti. Coba lagi.")
+                            return@launch
+                        }
+                        DownloadPollVerdict.TimedOut -> {
+                            failDownload(context, downloadId, version, "Unduhan melebihi batas waktu. Coba lagi.")
+                            return@launch
+                        }
+                        DownloadPollVerdict.RowMissing -> {
+                            pollingJob?.cancel()
+                            pollingJob = null
+                            getApkFile(context, version).delete()
+                            clearDownloadPrefs(context)
+                            _download.value = DownloadState.Idle
+                            return@launch
+                        }
+                        DownloadPollVerdict.Continue -> Unit
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "download poll failed", error)
                 }
                 delay(500)
             }
         }
+    }
+
+    private fun failDownload(context: Context, downloadId: Long, version: String, message: String) {
+        pollingJob?.cancel()
+        pollingJob = null
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+        runCatching { dm?.remove(downloadId) }
+        getApkFile(context, version).delete()
+        clearDownloadPrefs(context)
+        _download.value = DownloadState.Failed(message)
+    }
+
+    private fun clearDownloadPrefs(context: Context) {
+        getPrefs(context).edit()
+            .remove(KEY_DOWNLOAD_ID)
+            .remove(KEY_DOWNLOAD_VERSION)
+            .remove(KEY_DOWNLOAD_SIZE)
+            .remove(KEY_DOWNLOAD_SHA)
+            .remove(KEY_DOWNLOAD_STARTED)
+            .apply()
     }
 
     fun onDownloadCompleted(context: Context, downloadId: Long) {
@@ -263,7 +434,9 @@ object AppUpdateChecker {
                 _download.value = verifiedDownload(context, version, size, sha)
             } else if (status == DownloadManager.STATUS_FAILED) {
                 pollingJob?.cancel()
-                _download.value = DownloadState.Failed("Download failed")
+                val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
+                _download.value = DownloadState.Failed(downloadFailureMessage(reason))
             }
             cursor.close()
         } else {
@@ -277,13 +450,20 @@ object AppUpdateChecker {
         val savedVersion = prefs.getString(KEY_DOWNLOAD_VERSION, null)
         val currentVersion = _available.value?.version ?: savedVersion
 
-        if (savedId == -1L || currentVersion == null) {
+        if (savedId == -1L) return
+        if (currentVersion == null) {
+            clearDownloadPrefs(context)
+            _download.value = DownloadState.Idle
             return
         }
 
         val target = getApkFile(context, currentVersion)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
         val (expectedSize, expectedSha256) = expectedDownload(context)
+        val startedAt = prefs.getLong(KEY_DOWNLOAD_STARTED, 0L).takeIf { it > 0L }
+            ?: System.currentTimeMillis().also {
+                prefs.edit().putLong(KEY_DOWNLOAD_STARTED, it).apply()
+            }
         val cursor = dm.query(DownloadManager.Query().setFilterById(savedId))
         if (cursor != null && cursor.moveToFirst()) {
             val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
@@ -297,6 +477,9 @@ object AppUpdateChecker {
                             expectedSize,
                             expectedSha256,
                         )
+                    } else {
+                        clearDownloadPrefs(context)
+                        _download.value = DownloadState.Idle
                     }
                 }
                 DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
@@ -306,24 +489,54 @@ object AppUpdateChecker {
                     val total = if (totalIdx != -1) cursor.getLong(totalIdx) else 0L
                     val fraction = if (total > 0) (soFar.toFloat() / total).coerceIn(0f, 1f) else 0f
                     _download.value = DownloadState.Downloading(fraction)
-                    startPolling(context, savedId, currentVersion, expectedSize, expectedSha256)
+                    startPolling(context, savedId, currentVersion, expectedSize, expectedSha256, startedAt)
                 }
                 DownloadManager.STATUS_FAILED -> {
-                    _download.value = DownloadState.Failed("Download failed")
+                    val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                    val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
+                    _download.value = DownloadState.Failed(downloadFailureMessage(reason))
                 }
             }
             cursor.close()
         } else {
             cursor?.close()
             if (target.exists() && target.length() > 0) {
-                _download.value = verifiedDownload(
+                val state = verifiedDownload(
                     context,
                     currentVersion,
                     expectedSize,
                     expectedSha256,
                 )
+                _download.value = state
+                if (state is DownloadState.Failed) clearDownloadPrefs(context)
+            } else {
+                clearDownloadPrefs(context)
+                _download.value = DownloadState.Idle
             }
         }
+    }
+
+    fun onDialogDismissed(context: Context) {
+        val prefs = getPrefs(context)
+        val savedId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (savedId != -1L) {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            val cursor = dm?.query(DownloadManager.Query().setFilterById(savedId))
+            val hasRow = try {
+                cursor?.moveToFirst() == true
+            } finally {
+                cursor?.close()
+            }
+            if (hasRow) return
+        }
+        val version = _available.value?.version ?: prefs.getString(KEY_DOWNLOAD_VERSION, null)
+        val file = version?.let { getApkFile(context, it) }
+        val (expectedSize, expectedSha256) = expectedDownload(context)
+        if (file != null && verifyApkOrDelete(file, expectedSize, expectedSha256) == null) return
+        pollingJob?.cancel()
+        pollingJob = null
+        clearDownloadPrefs(context)
+        _download.value = DownloadState.Idle
     }
 
     private fun expectedDownload(context: Context): Pair<Long?, String?> {
@@ -359,12 +572,7 @@ object AppUpdateChecker {
                 val file = getApkFile(ctx, savedVersion)
                 if (file.exists()) file.delete()
             }
-            prefs.edit()
-                .remove(KEY_DOWNLOAD_ID)
-                .remove(KEY_DOWNLOAD_VERSION)
-                .remove(KEY_DOWNLOAD_SIZE)
-                .remove(KEY_DOWNLOAD_SHA)
-                .apply()
+            clearDownloadPrefs(ctx)
         }
         _download.value = DownloadState.Idle
     }

@@ -110,3 +110,110 @@ private fun isUniversal(stem: String): Boolean {
         lower.contains("-universal-") ||
         lower.contains("_universal_")
 }
+
+internal const val UPDATE_MISSING_ROW_LIMIT = 3
+internal const val UPDATE_STALL_TIMEOUT_MS = 60_000L
+internal const val UPDATE_TOTAL_TIMEOUT_MS = 15 * 60 * 1_000L
+internal const val UPDATE_RECHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000L
+internal const val UPDATE_CHECK_RETRY_MILLIS_1 = 1_000L
+internal const val UPDATE_CHECK_RETRY_MILLIS_2 = 3_000L
+
+internal enum class DownloadPollStatus {
+    Running,
+    Pending,
+    Paused,
+}
+
+internal sealed interface DownloadPollVerdict {
+    data object Continue : DownloadPollVerdict
+    data object RowMissing : DownloadPollVerdict
+    data object Stalled : DownloadPollVerdict
+    data object TimedOut : DownloadPollVerdict
+}
+
+internal class UpdateDownloadGuard(
+    private val startedAtMillis: Long,
+    private val stallTimeoutMillis: Long = UPDATE_STALL_TIMEOUT_MS,
+    private val totalTimeoutMillis: Long = UPDATE_TOTAL_TIMEOUT_MS,
+    private val missingRowLimit: Int = UPDATE_MISSING_ROW_LIMIT,
+) {
+    private var lastStatus: DownloadPollStatus? = null
+    private var lastBytes: Long = -1L
+    private var lastProgressAtMillis: Long = startedAtMillis
+    private var missingRows: Int = 0
+
+    fun timeout(nowMillis: Long): DownloadPollVerdict? =
+        if (nowMillis - startedAtMillis >= totalTimeoutMillis) DownloadPollVerdict.TimedOut else null
+
+    fun onActiveStatus(
+        status: DownloadPollStatus,
+        bytesSoFar: Long,
+        nowMillis: Long,
+    ): DownloadPollVerdict {
+        timeout(nowMillis)?.let { return it }
+        missingRows = 0
+        if (status != lastStatus) {
+            lastStatus = status
+            lastBytes = bytesSoFar
+            lastProgressAtMillis = nowMillis
+        } else if (status == DownloadPollStatus.Running && bytesSoFar != lastBytes) {
+            lastBytes = bytesSoFar
+            lastProgressAtMillis = nowMillis
+        }
+        if (status == DownloadPollStatus.Running &&
+            nowMillis - lastProgressAtMillis >= stallTimeoutMillis
+        ) {
+            return DownloadPollVerdict.Stalled
+        }
+        return DownloadPollVerdict.Continue
+    }
+
+    fun onMissingRow(nowMillis: Long): DownloadPollVerdict {
+        timeout(nowMillis)?.let { return it }
+        missingRows++
+        return if (missingRows >= missingRowLimit) {
+            DownloadPollVerdict.RowMissing
+        } else {
+            DownloadPollVerdict.Continue
+        }
+    }
+}
+
+private const val DM_ERROR_FILE_ERROR = 1001
+private const val DM_ERROR_UNHANDLED_HTTP_CODE = 1002
+private const val DM_ERROR_HTTP_DATA_ERROR = 1004
+private const val DM_ERROR_TOO_MANY_REDIRECTS = 1005
+private const val DM_ERROR_INSUFFICIENT_SPACE = 1006
+private const val DM_ERROR_DEVICE_NOT_FOUND = 1007
+private const val DM_ERROR_CANNOT_RESUME = 1008
+private const val DM_ERROR_FILE_ALREADY_EXISTS = 1009
+private const val DM_ERROR_BLOCKED = 1010
+
+internal fun downloadFailureMessage(reason: Int): String = when (reason) {
+    DM_ERROR_INSUFFICIENT_SPACE -> "Penyimpanan penuh. Kosongkan ruang lalu coba lagi."
+    DM_ERROR_FILE_ERROR -> "Tidak bisa menulis file unduhan. Coba lagi."
+    DM_ERROR_UNHANDLED_HTTP_CODE -> "Server mengembalikan respons unduhan yang tidak didukung."
+    DM_ERROR_HTTP_DATA_ERROR -> "Unduhan terputus karena data dari server tidak valid. Coba lagi."
+    DM_ERROR_TOO_MANY_REDIRECTS -> "Server mengalihkan unduhan terlalu banyak kali."
+    DM_ERROR_DEVICE_NOT_FOUND -> "Penyimpanan perangkat tidak tersedia. Coba lagi."
+    DM_ERROR_CANNOT_RESUME -> "Unduhan tidak bisa dilanjutkan. Coba lagi."
+    DM_ERROR_FILE_ALREADY_EXISTS -> "File unduhan sudah ada. Coba lagi."
+    DM_ERROR_BLOCKED -> "Unduhan diblokir oleh kebijakan perangkat."
+    in 400..599 -> "Server menolak unduhan (HTTP $reason). Coba lagi."
+    else -> "Unduhan gagal. Coba lagi."
+}
+
+internal fun isTransientUpdateFailure(httpCode: Int?): Boolean =
+    httpCode == null || httpCode == 403 || httpCode == 429 || httpCode in 500..599
+
+internal fun updateCheckRetryDelay(attempt: Int, httpCode: Int?): Long? {
+    if (!isTransientUpdateFailure(httpCode)) return null
+    return when (attempt) {
+        0 -> UPDATE_CHECK_RETRY_MILLIS_1
+        1 -> UPDATE_CHECK_RETRY_MILLIS_2
+        else -> null
+    }
+}
+
+internal fun shouldRecheckUpdate(lastCheckAt: Long, nowMillis: Long): Boolean =
+    lastCheckAt <= 0L || nowMillis - lastCheckAt >= UPDATE_RECHECK_INTERVAL_MS

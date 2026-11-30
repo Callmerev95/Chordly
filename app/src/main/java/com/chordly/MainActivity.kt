@@ -125,6 +125,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chordly.auth.DiscordLoginScreen
@@ -914,6 +916,16 @@ private fun ChordlyApp(
      * them made the top bar look like it had caught something the app hadn't.
      */
     val updateNotice = updateAvailable
+
+    fun dismissUpdateDialog() {
+        showUpdateDialog = false
+        AppUpdateChecker.onDialogDismissed(context)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        AppUpdateChecker.syncDownloadStatus(context)
+        if (onboardingComplete) AppUpdateChecker.recheckIfStale(context)
+    }
 
     LaunchedEffect(updateNotice) {
         if (updateNotice != null && !updateDialogShown) {
@@ -2981,7 +2993,7 @@ private fun ChordlyApp(
         val replayDrawable = replay.summary?.isEmpty == false
         BackHandler(enabled = replayDrawable && replayStory != null && !showReplayShare) { replayStory = null }
         BackHandler(enabled = replayDrawable && showReplayShare) { showReplayShare = false }
-        BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
+        BackHandler(enabled = showUpdateDialog) { dismissUpdateDialog() }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
@@ -5757,9 +5769,6 @@ private fun ChordlyApp(
 
         // ---- Update available (once per launch; held until the welcome is done) ----
         if (showUpdateDialog && onboardingComplete) {
-            LaunchedEffect(Unit) {
-                AppUpdateChecker.syncDownloadStatus(context)
-            }
             updateNotice?.let { update ->
                 UpdateAvailableDialog(
                     version = update.version,
@@ -5768,7 +5777,7 @@ private fun ChordlyApp(
                     // A download in progress keeps running behind the closed
                     // sheet — only the sheet itself goes away. The top bar's
                     // update icon reopens it onto whatever state it reached.
-                    onDismiss = { showUpdateDialog = false },
+                    onDismiss = { dismissUpdateDialog() },
                     onDownload = {
                         if (update.apkUrl != null) {
                             AppUpdateChecker.downloadApk(context)
@@ -5776,7 +5785,7 @@ private fun ChordlyApp(
                             // No APK on the release: nothing to install in-app,
                             // and the private repo's pages can't open in a
                             // browser anyway, so just close the dialog.
-                            showUpdateDialog = false
+                            dismissUpdateDialog()
                         }
                     },
                     onCancelDownload = {
