@@ -6,7 +6,7 @@
 
 
 ### Feel every lyric. Enjoy every note.
-**A modern music player for YouTube Music: beautiful to look at, light to use, and made for true listeners.**
+**A modern music player for YouTube Music on Android, Android TV, Wear OS, and the web: beautiful to look at, light to use, and made for true listeners.**
 
 <br/>
 
@@ -33,31 +33,33 @@
 
 ## 🎧 About Chordly
 
-**Chordly** is a music player app for **YouTube Music**, designed around one simple belief: listening to music should feel good, not just work.
+**Chordly** is an open-source music player for **YouTube Music**, designed around one simple belief: listening to music should feel good, not just work.
 
-With an elegant dark interface, **synced lyrics** that appear large and clear, and background colors that adapt to the album art, every song you play feels like it has its own stage.
+With an elegant dark interface, **synced lyrics** that appear large and clear, background colors that adapt to the album art, and bit-perfect output for USB DACs, every song you play feels like it has its own stage.
 
-> Develop with heart by **Callmerev**.
+> Developed with heart by **Callmerev**.
 
 <br/>
 
 ## 📡 Platform Status
 
-Chordly is built to live on many screens. Right now the **mobile version is stable and ready to use**, while the other platforms are on their way.
+Chordly runs on phones, TVs, watches, and in the browser. The Android app is the primary release; the TV and Wear OS builds ship in the same GitHub release, and the web player lives at [web-player.chordly.my.id](https://web-player.chordly.my.id).
 
 | Platform | Status | Notes |
 | :--- | :---: | :--- |
-| 📱 **Mobile (Android)** | ✅ **Stable** | Available now, [download the APK](https://github.com/Callmerev95/Chordly-release/releases) |
-| 📺 **TV** | 🔜 **Coming soon** | Enjoy Chordly on the big screen |
-| 🖥️ **Desktop** | 🔜 **Coming soon** | The full experience on your computer |
-| ⌚ **Wear OS** | 🔜 **Coming soon** | Control your music from your wrist |
+| 📱 **Android** | ✅ **Stable** | Android 8.0+ (API 26+); universal and ABI-split APKs |
+| 📺 **Android TV** | ✅ **Available** | v1.9.6; Android TV 8.0+; D-pad interface |
+| ⌚ **Wear OS** | ✅ **Available** | v1.9.6; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
+| 🌐 **Web Player** | ✅ **Available** | Browser extension bridge for Chrome, Edge, Brave, and Firefox |
+| 🖥️ **Desktop** | 🔜 **Planned** | Not part of this repository yet |
+| 🍎 **iOS** | 🔜 **Planned** | Not part of this repository yet |
 
 <br/>
 
 ## 🎬 Showcase
 
 <div align="center">
-<img src="chordly-banner-showcase.png" alt="Chordly showcase: Home, Player, and Explore" width="100%" />
+<img src="chordly-banner-showcase.webp" alt="Chordly showcase: Home, Player, and Explore" width="100%" />
 </div>
 
 <br/>
@@ -79,63 +81,77 @@ Chordly is built to live on many screens. Right now the **mobile version is stab
 <td width="50%" valign="top">
 
 ### 🎤 Synced Lyrics
-Follow every line in real time. The line being sung stands out, while the rest softly fade into the background.
+Follow every line in real time, with multi-provider lyrics and the line being sung standing out while the rest softly fade away.
 
 </td>
 <td width="50%" valign="top">
 
 ### 🎨 Living Colors
-The gradient background adapts to the album art, so every song gets its own visual mood.
+The gradient background and frosted-glass surfaces adapt to the album art, so every song gets its own visual mood.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### 🏠 A Personal Home
-Get **Top Picks for You**, **Made for You** stations, and a **Recent** list straight from your YouTube Music account.
+### 🎛️ Automix & Crossfade
+DJ-style transitions with beat matching and tempo stretching, plus adjustable gapless crossfade for everyday listening.
 
 </td>
 <td width="50%" valign="top">
 
-### 🧭 Explore by Mood
-From **Focus** and **Chill** to **Workout**, **Party**, and **Sleep**. Find the right music for any moment.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### 🎚️ A Complete Player
-Full-screen artwork, a progress bar, volume control, queue and cast buttons, plus a **Lossless** quality indicator.
-
-</td>
-<td width="50%" valign="top">
-
-### ▶️ Smart Mini Player
-Keep controlling your music while you browse. The mini player is always ready at the bottom of the screen.
+### 🔊 Bit-Perfect USB DAC
+Send lossless tracks to a USB DAC unchanged, at each track's own rate and bit depth, bypassing the Android mixer.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### ⭐ Favorite & Share
-Save the songs you love with a single tap and share them with friends anytime.
+### 💎 Lossless & FLAC Sources
+Play FLAC/ALAC from a configured module source when available, with YouTube Music as the automatic fallback.
 
 </td>
 <td width="50%" valign="top">
 
-### 🔐 Sign in with Google
-Log in with your Google account right from the **Home** page, quick and with no convoluted steps.
+### ⬇️ Offline & Local Library
+Save tracks with embedded metadata for offline listening, and bring your own local music library into the app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🎉 Listen Together
+Create a room code, invite friends, and keep playback in sync across devices with sub-second accuracy.
+
+</td>
+<td width="50%" valign="top">
+
+### 📊 Replay Year & Best Part
+Yearly Replay recaps and Best Part listening highlights, plus Google Drive backup to sync Replay across devices.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 📈 Scrobbling
+Keep your listening history in sync with Last.fm and ListenBrainz, with a durable offline outbox and network-aware retry.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎚️ Queue, Sleep Timer & EQ
+Swipe to remove, undo, and multi-select in the queue; set a fading sleep timer; and shape the sound with the equalizer.
 
 </td>
 </tr>
 <tr>
 <td colspan="2" valign="top">
 
-### 📦 One APK for Every Phone
-Just one **universal** file. Runs on Android devices with **ARM64, ARM32, and x86_64**.
+### 🔐 Sign in with Google
+Log in with your Google account right from the **Home** page, then back up your library and sync Replay across devices.
 
 </td>
 </tr>
@@ -145,7 +161,7 @@ Just one **universal** file. Runs on Android devices with **ARM64, ARM32, and x8
 
 ## ⬇️ Download
 
-Get the latest version from the **Releases** page.
+Get the latest **v1.9.6** build from the **Releases** page. Every file below installs over v1.9.5 with the same signing key.
 
 <div align="center">
 
@@ -153,9 +169,16 @@ Get the latest version from the **Releases** page.
 
 </div>
 
-| File | Size | Compatibility |
+| File | Size | Best for |
 | :--- | :---: | :--- |
-| `app-prod-universal-release.apk` | ~ 186 MB | ARM64 · ARM32 · x86_64 |
+| [`app-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk) | ~ 164.6 MB | Any phone (ARM64 · ARM32 · x86_64) |
+| [`app-prod-arm64-v8a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-arm64-v8a-release.apk) | ~ 63.5 MB | Most modern phones |
+| [`app-prod-armeabi-v7a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-armeabi-v7a-release.apk) | ~ 53.6 MB | Older 32-bit phones |
+| [`app-prod-x86_64-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-x86_64-release.apk) | ~ 69.8 MB | Emulators and Chromebooks |
+| [`ChordlyWear-prod-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/ChordlyWear-prod-release.apk) | ~ 4.5 MB | Wear OS 3+ |
+| [`tv-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/tv-prod-universal-release.apk) | ~ 149 MB | Android TV 8.0+ |
+
+Not sure which one to take? Use the **universal** APK. The ABI splits are smaller downloads for devices that know their architecture.
 
 <br/>
 
@@ -174,8 +197,43 @@ Get the latest version from the **Releases** page.
 
 </details>
 
+<details>
+<summary><b>📺 Install on Android TV</b></summary>
+
+<br/>
+
+1. Download `tv-prod-universal-release.apk` from the [Releases](https://github.com/Callmerev95/Chordly-release/releases/latest) page.
+2. Install it with Downloader, a USB drive, or ADB on your TV.
+3. Open **Chordly TV** and sign in with your YouTube Music account.
+
+</details>
+
+<details>
+<summary><b>⌚ Install on Wear OS</b></summary>
+
+<br/>
+
+1. Install the Android app on the paired phone first. Both builds must use the same signing key to pair.
+2. Download `ChordlyWear-prod-release.apk` from [Releases](https://github.com/Callmerev95/Chordly-release/releases/latest).
+3. Sideload it to the watch with ADB or a watch installer such as Bugjaeger.
+4. Open the watch app and pair it with the phone app.
+
+</details>
+
+<details>
+<summary><b>🌐 Use the Web Player</b></summary>
+
+<br/>
+
+1. Install the Chordly browser extension for Chrome, Edge, Brave, or Firefox.
+2. Open [web-player.chordly.my.id](https://web-player.chordly.my.id).
+3. Sign in with your YouTube Music account and start streaming.
+
+</details>
+
 **Requirements:**
-- An Android device <!-- TODO: fill in the minimum version, e.g. Android 8.0 (API 26) or newer -->
+- Android 8.0 (API 26) or newer for the phone and TV builds
+- Wear OS 3 (API 30) or newer, plus the phone app installed with the same signing key
 - An internet connection
 - A Google / YouTube Music account
 
@@ -184,11 +242,13 @@ Get the latest version from the **Releases** page.
 ## 🗺️ Roadmap
 
 - [x] 📱 **Android mobile app**: stable and available
+- [x] 📺 **Android TV app**: available in the same release
+- [x] ⌚ **Wear OS companion**: available with the phone app
+- [x] 🌐 **Web player and browser extension**: available at [web-player.chordly.my.id](https://web-player.chordly.my.id)
 - [x] 🎤 Synced lyrics
 - [x] 🔐 Sign in with Google from the Home page
-- [ ] 📺 **Chordly for TV**: *coming soon*
-- [ ] 🖥️ **Chordly for Desktop**: *coming soon*
-- [ ] ⌚ **Chordly for Wear OS**: *coming soon*
+- [ ] 🖥️ **Desktop**: planned, not part of this repository yet
+- [ ] 🍎 **iOS**: planned, not part of this repository yet
 
 > 💡 Have a feature idea? Share it through [Issues](https://github.com/Callmerev95/Chordly/issues).
 
@@ -197,36 +257,46 @@ Get the latest version from the **Releases** page.
 ## 📝 Changelog
 
 <details open>
-<summary><b>v1.9.2: Features & Enhancements</b></summary>
+<summary><b>v1.9.6: Hardening & Reliability</b></summary>
 
 <br/>
 
-Chordly v1.9.2 brings new customization options, audio playback enhancements, interface refinements, and overall performance improvements.
+Chordly v1.9.6 tightens security and privacy around sources, addons, modules, updates, and party sessions; makes playback, audio output, downloads, and scrobbling survive interruptions; refreshes lyrics handling after two third-party lyric integrations were removed following a legal notice; and adds translation parity across 19 locales.
 
-- ✅ **Content Preferences**: New settings to hide Recents, Videos, Top Picks, and Moods from Home, plus an option for square music video thumbnails.
-- ✅ **Automix Overview**: Preview transition waveform, BPM, key, and beat markers directly from the song actions menu when Smart Crossfade is active.
-- ✅ **Player Themes**: Choose between Default, Simple, and Legacy player themes in Settings, with adaptive blend effects.
-- ✅ **Full-Screen Artwork & Display**: Full-screen album and playlist covers with toggleable blend effects and responsive layout adjustments.
-- ✅ **Performance Glass Mode**: Optimized blur rendering and reduced GPU/CPU overhead on supported Android versions.
-- ✅ **Audio & Bit-Perfect Improvements**: DAC idle-release with suspend/resume and dropout prevention when screen is turned off.
-- ✅ **Music-Only Playback**: Option to prefer official audio tracks over music video streams automatically.
-- ✅ **Smart Song Matching**: Accurate direct-source duration and artist probing to prevent short preview mismatches.
-- ✅ **Addon Enhancements**: Per-addon audio quality selection and hardware-attestation protocol alignment.
-- ✅ **UI Polish**: Skeleton loading states on release headers, adaptive search field on Liquid Glass, and earphone routing indicators.
+- ✅ **Security & privacy**: isolated transport per source, redacted logs, and stricter backup rules.
+- ✅ **Addons**: encrypted credentials, cross-host redirect checks, cleartext blocking, and hardened XML parsing for WebDAV.
+- ✅ **Modules**: sandboxed network access, bounded execution, and safer argument escaping.
+- ✅ **Updates**: verified update metadata and downloads, guarded web-view origins, and bounded native calls.
+- ✅ **Playback**: stable session facade, standby queue transfer, guarded crossfade, and tighter media-session control.
+- ✅ **Audio & USB**: honest output telemetry, dither controls, isochronous USB transport, and DAC volume handling.
+- ✅ **Downloads**: durable queue that survives process death, with recovery, drain, and storage guards.
+- ✅ **Scrobbling**: durable offline outbox with network-aware retry.
+- ✅ **Party**: encrypted rejoin tokens, per-server pseudonyms, and invites through the app's own server.
+- ✅ **Lyrics**: two third-party lyric integrations removed after a legal notice; lyric preview naming clarified.
+- ✅ **Translations**: parity across 19 locales.
+- ✅ **Stability**: account transition journaling, scoped cache listeners, and general reliability fixes.
 
 </details>
 
 <details>
-<summary><b>v1.9.1: Google Sign-in Fix</b></summary>
+<summary><b>v1.9.5: Replay, Radio & Audio Upgrade</b></summary>
 
 <br/>
 
-A maintenance release focused on the stability of the login process.
+Chordly v1.9.5 delivered Replay Year and Best Part, Google Drive backup with cross-device Replay sync, a dedicated Radio tab, higher-quality premium audio, richer queue and playlist management, and a lighter on-demand Automix model, together with polish to scrolling, glass performance, and player theming.
 
-- ✅ Google sign-in can now be done right from the **Home** page, without opening Settings.
-- ✅ The **Continue** button after entering your email now works properly.
-- ✅ Lag, freezes, and repeated redirects during login have been resolved.
-- ℹ️ No new features and no backend changes.
+- ✅ **Replay & Best Part**: yearly recaps and listening highlights.
+- ✅ **Google Drive backup**: back up your library and sync Replay across devices.
+- ✅ **Radio tab**: endless, station-style listening.
+- ✅ **Audio quality**: higher-quality premium audio and an option to keep liked songs downloaded.
+- ✅ **Automix**: on-demand separation model for a smaller APK, with artwork transitions.
+- ✅ **Lyrics & credits**: animated lyrics share, timed lyrics, and song credits.
+- ✅ **Player**: fluid button animations, theme translucency, and ambient tint.
+- ✅ **Queue management**: swipe to remove, undo, and multi-select.
+- ✅ **Quick Settings tile**: control playback from the notification shade.
+- ✅ **Sleep timer**: audio gently fades out before stopping.
+- ✅ **Library**: search filter, high-res artwork, reorder, imported playlists, and scroll-to-top navigation.
+- ✅ **Performance & polish**: scroll jank fixes, glass performance parity, and swipe slide transitions.
 
 </details>
 
@@ -239,8 +309,7 @@ The full history is available on the [Releases](https://github.com/Callmerev95/C
 <details>
 <summary><b>Is Chordly free?</b></summary>
 <br/>
-<!-- TODO: adjust to the policy you choose -->
-Yes, Chordly can be downloaded and used for free.
+Yes, Chordly can be downloaded and used for free. It is open source under the GNU General Public License v3.0.
 </details>
 
 <details>
@@ -252,13 +321,31 @@ Chordly uses your Google / YouTube Music account to deliver personal recommendat
 <details>
 <summary><b>Is my phone supported?</b></summary>
 <br/>
-Yes. The Chordly universal APK supports Android devices with ARM64, ARM32, and x86_64 architectures.
+Yes. The universal APK supports Android devices with ARM64, ARM32, and x86_64 architectures on Android 8.0 (API 26) or newer. Android TV 8.0+ and Wear OS 3+ builds are also available.
 </details>
 
 <details>
-<summary><b>When will the TV, Desktop, and Wear OS versions be released?</b></summary>
+<summary><b>Which APK should I download?</b></summary>
 <br/>
-All three are in the development plan and will arrive soon. Keep an eye on the <a href="https://github.com/Callmerev95/Chordly-release/releases">Releases</a> page and give this repository a ⭐ so you don't miss the news.
+Use the universal APK if you are unsure. The <code>arm64-v8a</code> split covers most modern phones, <code>armeabi-v7a</code> is for older 32-bit phones, and <code>x86_64</code> is for emulators and Chromebooks. The TV and Wear OS builds have their own files.
+</details>
+
+<details>
+<summary><b>Does the TV or Wear OS build need the phone app?</b></summary>
+<br/>
+The TV app is a separate install and does not need the phone app. The Wear OS companion pairs with the Android app on your phone, and both must be signed with the same key.
+</details>
+
+<details>
+<summary><b>Why does the web player need a browser extension?</b></summary>
+<br/>
+The extension bridges the web player to YouTube Music inside your browser, so playback and synced lyrics can work without exposing your account to a third-party server.
+</details>
+
+<details>
+<summary><b>Which platforms are available?</b></summary>
+<br/>
+Android, Android TV, and Wear OS builds ship in the same GitHub release, and the web player is live at <a href="https://web-player.chordly.my.id">web-player.chordly.my.id</a>. Desktop and iOS are planned but are not part of this repository yet.
 </details>
 
 <details>
@@ -284,7 +371,6 @@ Contributions of any kind are welcome, whether code, bug reports, feature ideas,
 
 ## 📄 License
 
-<!-- TODO: adjust to the license you choose, then make sure a LICENSE file exists in the repo -->
 Distributed under the **GNU General Public License v3.0 (GPLv3)**. See the [`LICENSE`](LICENSE) file for full details.
 
 
@@ -301,7 +387,7 @@ Chordly is an independent project and is **not affiliated with, sponsored by, or
 ### 💖 Love Chordly?
 
 Give this repository a **⭐ star** and share it with your friends.<br/>
-Your support is the fuel for the TV, Desktop, and Wear OS versions.
+Your support is the fuel for the TV, web, Desktop, and iOS versions.
 
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/callmerev)
 
