@@ -59,16 +59,16 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 ## 🎬 Showcase
 
 <div align="center">
-<img src="chordly-banner-showcase.webp" alt="Chordly showcase: Home, Player, and Explore" width="100%" />
+<img src="chordly-banner-showcase.webp" alt="Chordly showcase: synced lyrics, now playing, and album library" width="100%" />
 </div>
 
 <br/>
 
 <div align="center">
 
-| 🏠 Home | 🎵 Player | 🧭 Explore |
+| 🎤 Synced Lyrics | 🎵 Now Playing | 💿 Album & Library |
 | :---: | :---: | :---: |
-| Top picks for you, personal stations, and your latest tracks | Full-screen artwork, complete controls, and a quality indicator | Discover music by mood and genre |
+| Full-screen lyrics with the active line front and center | Artwork, progress, and playback controls for the current track | Album details, track list, and quick access to Home, Explore, and Library |
 
 </div>
 
