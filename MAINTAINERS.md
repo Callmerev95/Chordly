@@ -55,7 +55,7 @@ This list is automatically generated from GitHub repository contributor data.
 - [@Eful97](https://github.com/Eful97)
 - [@chaudharyjatin115](https://github.com/chaudharyjatin115)
 - [@yxyydev](https://github.com/yxyydev)
-- [@steeben](https://github.com/steeben)
+- [@shteeeb](https://github.com/shteeeb)
 - [@nxfu](https://github.com/nxfu)
 - [@nishilchavda](https://github.com/nishilchavda)
 - [@mmw1984](https://github.com/mmw1984)
