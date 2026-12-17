@@ -897,9 +897,9 @@
     <string name="playlist_updates_channel">प्लेलिस्ट अपडेट</string>
 
     <string name="player_theme">प्लेयर थीम</string>
-    <string name="player_theme_default">डिफ़ॉल्ट</string>
+    <string name="player_theme_default">सरल</string>
     <string name="player_theme_legacy">पुराना</string>
-    <string name="player_theme_simple">सरल</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">कवर के रंग उसके नीचे तक फैलते हैं</string>
     <string name="player_theme_simple_subtitle">पूरे प्लेयर के पीछे धुंधला कवर</string>
     <string name="player_theme_legacy_subtitle">v1.5 से प्लेयर के पीछे बहने वाले रंग लौटाएं</string>
@@ -1638,4 +1638,9 @@
     <string name="customize_home">होम को अनुकूलित करें</string>
     <string name="customize_home_subtitle">सेक्शन दिखाएँ, छिपाएँ और क्रम बदलें</string>
     <string name="home_section_top_picks">आपके लिए टॉप पिक्स</string>
+    <string name="hide_player_handle">प्लेयर हैंडल छिपाएं</string>
+    <string name="hide_player_handle_subtitle">मुख्य प्लेयर के ऊपर की पट्टी हटा देता है</string>
+    <string name="portrait_cover_art">4:3 कवर आर्ट</string>
+    <string name="keep_screen_on">स्क्रीन चालू रखें</string>
+    <string name="keep_screen_on_subtitle">नाउ प्लेइंग खुला रहने तक स्क्रीन चालू रखता है; आपके डिवाइस का टाइमआउट नहीं बदलता</string>
 </resources>

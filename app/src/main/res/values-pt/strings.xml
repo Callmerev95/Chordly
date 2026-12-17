@@ -902,9 +902,9 @@
     <string name="playlist_updates_channel">Atualizações de playlists</string>
 
     <string name="player_theme">Tema do reprodutor</string>
-    <string name="player_theme_default">Padrão</string>
+    <string name="player_theme_default">Simples</string>
     <string name="player_theme_legacy">Clássico</string>
-    <string name="player_theme_simple">Simples</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">As cores da capa continuam abaixo dela</string>
     <string name="player_theme_simple_subtitle">A capa desfocada atrás de todo o reprodutor</string>
     <string name="player_theme_legacy_subtitle">Traz de volta os tons suaves em movimento da v1.5</string>
@@ -1648,4 +1648,9 @@
     <string name="customize_home">Personalizar Início</string>
     <string name="customize_home_subtitle">Mostrar, ocultar e reordenar secções</string>
     <string name="home_section_top_picks">As melhores para ti</string>
+    <string name="hide_player_handle">Ocultar alça do player</string>
+    <string name="hide_player_handle_subtitle">Remove o traço no topo do player principal</string>
+    <string name="portrait_cover_art">Capa 4:3</string>
+    <string name="keep_screen_on">Manter a tela ligada</string>
+    <string name="keep_screen_on_subtitle">Mantém a tela ligada enquanto Tocando agora está aberto; o tempo limite do dispositivo não muda</string>
 </resources>

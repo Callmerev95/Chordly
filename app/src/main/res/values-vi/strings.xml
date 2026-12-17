@@ -251,9 +251,9 @@
     <string name="liquid_glass_unavailable">Yêu cầu Android 12 trở lên</string>
     <string name="full_screen_cover_art">Ảnh bìa toàn màn hình</string>
     <string name="player_theme">Giao diện trình phát</string>
-    <string name="player_theme_default">Mặc định</string>
+    <string name="player_theme_default">Đơn giản</string>
     <string name="player_theme_legacy">Cổ điển</string>
-    <string name="player_theme_simple">Đơn giản</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">Màu của ảnh bìa kéo dài xuống bên dưới</string>
     <string name="player_theme_simple_subtitle">Ảnh bìa làm mờ phía sau toàn bộ trình phát</string>
     <string name="player_theme_legacy_subtitle">Mang lại các đốm màu chuyển động phía sau trình phát từ phiên bản 1.5</string>
@@ -1552,4 +1552,9 @@
     <string name="customize_home">Tùy chỉnh Trang chủ</string>
     <string name="customize_home_subtitle">Hiện, ẩn và sắp xếp lại các mục</string>
     <string name="home_section_top_picks">Lựa chọn hàng đầu cho bạn</string>
+    <string name="hide_player_handle">Ẩn tay kéo trình phát</string>
+    <string name="hide_player_handle_subtitle">Bỏ gạch ở đầu trình phát chính</string>
+    <string name="portrait_cover_art">Ảnh bìa 4:3</string>
+    <string name="keep_screen_on">Giữ màn hình luôn bật</string>
+    <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
 </resources>

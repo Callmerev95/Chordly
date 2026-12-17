@@ -290,6 +290,27 @@ private val VERSION_PILL_ART_INSET = 12.dp
  * that was cut off rather than one that ran out.
  */
 private const val HERO_FADE_FRACTION = 0.42f
+/** Height over width of a still cover under the 4:3 cover art setting. */
+private const val PORTRAIT_COVER_HEIGHT_RATIO = 4f / 3f
+
+internal fun shouldUsePortraitCover(
+    portraitCoverArt: Boolean,
+    heroMode: Boolean,
+    videoMode: Boolean,
+    clipMounted: Boolean,
+    clipPortrait: Boolean,
+): Boolean = portraitCoverArt && heroMode && !videoMode && (!clipMounted || clipPortrait)
+
+internal fun portraitCoverBottomPxFor(
+    progress: Float,
+    playerWidth: Float,
+    playerHeight: Float,
+    bannerHeight: Float,
+): Float {
+    if (progress <= 0f || playerWidth <= 0f || bannerHeight <= 0f) return 0f
+    val tall = minOf(playerWidth * PORTRAIT_COVER_HEIGHT_RATIO, playerHeight)
+    return bannerHeight + (maxOf(tall, bannerHeight) - bannerHeight) * progress
+}
 /** Kept transparent so the cover remains edge-to-edge, while aiding icon contrast. */
 /** A modest floor while a subview replaces the hero with its blurred artwork backdrop. */
 private const val SUBVIEW_STATUS_SCRIM_MIN_ALPHA = 0.40f
@@ -893,6 +914,7 @@ fun NowPlayingScreen(
 
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
+    val keepScreenOn by PlayerSettings.keepScreenOn.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
@@ -908,6 +930,7 @@ fun NowPlayingScreen(
         MaterialTheme.typography.titleMedium.lineHeight.takeIf { it.isSpecified }?.toDp() ?: 24.dp
     } + 8.dp
     val hideSongStatus by PlayerSettings.hideSongStatus.collectAsStateWithLifecycle()
+    val hidePlayerHandle by PlayerSettings.hidePlayerHandle.collectAsStateWithLifecycle()
 
     // Animated cover art: the looping video some labels publish alongside a
     // release, laid over the sleeve. A miss is the normal answer — see
@@ -1186,13 +1209,9 @@ fun NowPlayingScreen(
     // Lyrics are meant to be read continuously, so hold off the device's normal
     // screen timeout — but only while the panel is actually up. Closing it hands
     // the screen back, and the system starts its own timeout from that moment
-    // rather than from whenever the panel was opened.
-    //
-    // Keyed to [lyricsOpen] rather than written from a SideEffect on every
-    // recomposition: this is a piece of state on the window, not a per-frame
-    // value, and the panel now outlives a track change (see above), so there is
-    // no longer a whole-player recomposition standing behind it as a backstop.
-    KeepScreenOn(enabled = lyricsOpen)
+    // rather than from whenever the panel was opened. The setting holds the
+    // display awake for the whole main player instead.
+    KeepScreenOn(enabled = lyricsOpen || keepScreenOn)
 
     // Back out of full screen to the player, as its corner button does, rather
     // than past it to the mini player: with the phone lying flat no sensor
@@ -1945,11 +1964,32 @@ fun NowPlayingScreen(
     // top-aligned across the player's width, as the clip is contained, and as
     // tall. Read off the still, which is there before a reopened clip knows
     // its own shape.
-    fun stillBottomPx(): Float {
+    fun clipStillBottomPx(): Float {
         val image = still()?.image ?: return 0f
         if (!heroMode || image.width >= image.height || playerBounds.width <= 0) return 0f
         return minOf(playerBounds.width * image.height / image.width.toFloat(), playerBounds.height.toFloat())
     }
+    val portraitCoverArt by PlayerSettings.portraitCoverArt.collectAsStateWithLifecycle()
+    val portraitCoverT = animateFloatAsState(
+        targetValue = if (
+            shouldUsePortraitCover(
+                portraitCoverArt = portraitCoverArt,
+                heroMode = heroMode,
+                videoMode = videoMode,
+                clipMounted = heroClipMounted != null,
+                clipPortrait = clipPortrait,
+            )
+        ) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "portraitCover",
+    )
+    fun portraitCoverBottomPx(): Float = portraitCoverBottomPxFor(
+        progress = portraitCoverT.value,
+        playerWidth = playerBounds.width.toFloat(),
+        playerHeight = playerBounds.height.toFloat(),
+        bannerHeight = with(density) { heroHeight.toPx() },
+    )
+    fun stillBottomPx(): Float = clipStillBottomPx().takeIf { it > 0f } ?: portraitCoverBottomPx()
     // The clip's dissolve, held at the banner's height in pixels — see [clipFadeFraction].
     fun stillFadeFraction(): Float {
         val bottom = stillBottomPx()
@@ -2808,7 +2848,7 @@ fun NowPlayingScreen(
                         // the top of the strip. As lyrics or the queue replace the
                         // album-cover player, it glides into the now-empty strip's
                         // vertical centre alongside the caption's fade.
-                        Box(
+                        if (!hidePlayerHandle) Box(
                             Modifier
                                 .align(Alignment.TopCenter)
                                 .offset {

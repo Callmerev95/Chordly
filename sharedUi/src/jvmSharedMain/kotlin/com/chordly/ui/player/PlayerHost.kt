@@ -251,6 +251,12 @@ interface PlayerSettingsSource {
     /** Hides the lyrics preview strip on the main and mini player screens. */
     val hideLyricsPreview: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
+    /** Hides the drag handle at the top of the main player. */
+    val hidePlayerHandle: StateFlow<Boolean>
+    /** Keeps the screen awake while the main player is open. */
+    val keepScreenOn: StateFlow<Boolean>
+    /** Gives the still cover the 4:3 frame a portrait animated cover already has. */
+    val portraitCoverArt: StateFlow<Boolean>
     val showTotalDuration: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>

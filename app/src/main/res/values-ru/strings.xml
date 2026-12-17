@@ -925,9 +925,9 @@
     <string name="playlist_updates_channel">Обновления плейлистов</string>
 
     <string name="player_theme">Тема плеера</string>
-    <string name="player_theme_default">По умолчанию</string>
+    <string name="player_theme_default">Простая</string>
     <string name="player_theme_legacy">Прежняя</string>
-    <string name="player_theme_simple">Простая</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">Цвета обложки продолжаются под ней</string>
     <string name="player_theme_simple_subtitle">Размытая обложка за всем плеером</string>
     <string name="player_theme_legacy_subtitle">Возвращает мягкие анимированные цветные пятна из v1.5</string>
@@ -1680,4 +1680,9 @@
     <string name="customize_home">Настроить главную</string>
     <string name="customize_home_subtitle">Показывать, скрывать и менять порядок разделов</string>
     <string name="home_section_top_picks">Лучшее для вас</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
+    <string name="portrait_cover_art">Обложка 4:3</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
 </resources>

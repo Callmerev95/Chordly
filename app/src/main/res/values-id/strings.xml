@@ -876,9 +876,9 @@
     <string name="playlist_updates_channel">Pembaruan playlist</string>
 
     <string name="player_theme">Tema pemutar</string>
-    <string name="player_theme_default">Default</string>
+    <string name="player_theme_default">Sederhana</string>
     <string name="player_theme_legacy">Lama</string>
-    <string name="player_theme_simple">Sederhana</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">Warna sampul berlanjut di bawahnya</string>
     <string name="player_theme_simple_subtitle">Sampul buram di belakang seluruh pemutar</string>
     <string name="player_theme_legacy_subtitle">Kembalikan efek warna mengalir di belakang pemutar dari v1.5</string>
@@ -1610,4 +1610,9 @@
     <string name="customize_home">Sesuaikan Beranda</string>
     <string name="customize_home_subtitle">Tampilkan, sembunyikan, dan atur ulang bagian</string>
     <string name="home_section_top_picks">Pilihan Teratas untuk Anda</string>
+    <string name="hide_player_handle">Sembunyikan pegangan pemutar</string>
+    <string name="hide_player_handle_subtitle">Menghapus garis di bagian atas pemutar utama</string>
+    <string name="portrait_cover_art">Sampul 4:3</string>
+    <string name="keep_screen_on">Biarkan layar menyala</string>
+    <string name="keep_screen_on_subtitle">Menjaga layar tetap menyala selama Sedang Diputar terbuka; batas waktu layar perangkat tidak berubah</string>
 </resources>

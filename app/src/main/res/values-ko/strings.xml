@@ -343,9 +343,9 @@
     <string name="liquid_glass_unavailable">Android 12 이상 필요</string>
     <string name="full_screen_cover_art">전체화면 커버 아트</string>
     <string name="player_theme">플레이어 테마</string>
-    <string name="player_theme_default">기본</string>
+    <string name="player_theme_default">심플</string>
     <string name="player_theme_legacy">이전</string>
-    <string name="player_theme_simple">심플</string>
+    <string name="player_theme_simple">Glassy</string>
     <string name="player_theme_default_subtitle">커버의 색상이 아래로 이어집니다</string>
     <string name="player_theme_simple_subtitle">플레이어 전체 뒤에 흐린 커버를 표시합니다</string>
     <string name="player_theme_legacy_subtitle">v1.5 버전의 플레이어 뒤에서 떠다니던 색상 거품을 다시 표시합니다</string>
@@ -1473,4 +1473,9 @@
     <string name="customize_home">홈 맞춤설정</string>
     <string name="customize_home_subtitle">섹션 표시, 숨기기 및 순서 변경</string>
     <string name="home_section_top_picks">내 추천</string>
+    <string name="hide_player_handle">플레이어 핸들 숨김</string>
+    <string name="hide_player_handle_subtitle">메인 플레이어 상단의 막대를 제거합니다</string>
+    <string name="portrait_cover_art">4:3 앨범 아트</string>
+    <string name="keep_screen_on">화면 켜짐 유지</string>
+    <string name="keep_screen_on_subtitle">재생 화면이 열려 있는 동안 화면을 켜 둡니다. 기기의 화면 자동 꺼짐 설정은 바뀌지 않습니다</string>
 </resources>

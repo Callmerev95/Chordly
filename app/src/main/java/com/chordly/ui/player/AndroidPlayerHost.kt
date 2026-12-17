@@ -68,6 +68,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val fullBleedArtwork get() = AppSettings.fullBleedArtwork
         override val hideLyricsPreview get() = AppSettings.hideLyricsPreview
         override val hideSongStatus get() = AppSettings.hideSongStatus
+        override val hidePlayerHandle get() = AppSettings.hidePlayerHandle
+        override val keepScreenOn get() = AppSettings.keepScreenOn
+        override val portraitCoverArt get() = AppSettings.portraitCoverArt
         override val showTotalDuration get() = AppSettings.showTotalDuration
         override val showQueueHistory get() = AppSettings.showQueueHistory
         override val hideVolumeBar get() = AppSettings.hideVolumeBar
