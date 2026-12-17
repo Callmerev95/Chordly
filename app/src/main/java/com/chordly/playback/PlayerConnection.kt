@@ -76,7 +76,15 @@ data class PlayerState(
     val hasNext: Boolean = false,
     /** True while the current item is the replacement installed by a quality upgrade. */
     val isQualityUpgraded: Boolean = false,
+    /** Repeat mode for the queue view, after the session's AutoPlay edit reaches its mirror. */
+    val queueRepeatMode: Int = Player.REPEAT_MODE_OFF,
+    val queuePresentationPending: Boolean = false,
 )
+
+internal fun resolveQueueRepeatMode(previous: Int, controller: Int, confirmed: Int?, timelineMatches: Boolean): Int {
+    if (confirmed == null) return controller
+    return if (timelineMatches) confirmed else previous
+}
 
 /** Binds to [PlaybackService] for the lifetime of the composition. */
 @Composable
@@ -440,6 +448,21 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         // main thread, for as long as the queue kept playing.
         var queueChanged = false
         var authoritativeQueueChange = false
+        val session = StableSessionPlayer.running
+
+        fun queuePresentation(mirroredIndex: Int): Pair<Int, Boolean> {
+            val confirmed = session?.takeIf { it === StableSessionPlayer.running }
+            val current = confirmed?.currentMediaItem
+            val mirrored = queueSnapshot.getOrNull(mirroredIndex)
+            val entryId = current?.queueEntryId
+            val sameAnchor = confirmed != null &&
+                confirmed.currentMediaItemIndex == mirroredIndex &&
+                current?.mediaId == mirrored?.videoId &&
+                (entryId == null || mirrored?.queueEntryId == null || entryId == mirrored.queueEntryId)
+            val pending = sameAnchor && confirmed?.mediaItemCount != queueSnapshot.size
+            val mode = resolveQueueRepeatMode(state.queueRepeatMode, player.repeatMode, confirmed?.repeatMode, !pending)
+            return mode to pending
+        }
 
         fun sync(
             error: String? = null,
@@ -463,6 +486,8 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             // Synced here too, so seeking while paused or buffering still moves
             // the scrubber (the poll loop only runs on play).
             val playing = player.isPlaying
+            val index = player.currentMediaItemIndex
+            val (queueRepeat, queuePending) = queuePresentation(index)
             position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = playing)
             state = state.copy(
                 song = item?.toSong(),
@@ -471,8 +496,10 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,
                 repeatMode = player.repeatMode,
+                queueRepeatMode = queueRepeat,
+                queuePresentationPending = queuePending,
                 queue = queueSnapshot,
-                queueIndex = player.currentMediaItemIndex,
+                queueIndex = index,
                 hasPrevious = player.hasPreviousMediaItem(),
                 hasNext = player.hasNextMediaItem(),
                 isQualityUpgraded = item?.mediaMetadata?.extras
@@ -536,9 +563,23 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
                 sync(error?.let { "Playback failed: ${it.errorCodeName}" })
             }
         }
+        val repeatListener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_REPEAT_MODE_CHANGED) || events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                    val (mode, pending) = queuePresentation(state.queueIndex)
+                    if (mode != state.queueRepeatMode || pending != state.queuePresentationPending) {
+                        state = state.copy(queueRepeatMode = mode, queuePresentationPending = pending)
+                    }
+                }
+            }
+        }
         player.addListener(listener)
+        session?.addListener(repeatListener)
         sync(rebuildQueue = true)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            player.removeListener(listener)
+            session?.removeListener(repeatListener)
+        }
     }
 
     // Only while the app is on screen. The poll exists to move a scrubber, and

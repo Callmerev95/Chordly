@@ -327,7 +327,9 @@ import com.chordly.data.model.TopPickKind
 import com.chordly.data.model.TopPickMood
 import com.chordly.ui.screens.MoodGridPage
 import com.chordly.ui.player.NowPlayingScreen
+import com.chordly.ui.player.QueueAutoMixPill
 import com.chordly.ui.player.QueueBulkAction
+import com.chordly.playback.audio.bitperfect.BitPerfectOutput
 import kotlinx.coroutines.CompletableDeferred
 import com.chordly.ui.player.MixViewRequest
 import com.chordly.ui.player.MusicVideoEngine
@@ -2727,6 +2729,8 @@ private fun ChordlyApp(
             hasPrevious = player.hasPrevious,
             hasNext = player.hasNext,
             repeatMode = player.repeatMode,
+            queueRepeatMode = player.queueRepeatMode,
+            queuePresentationPending = player.queuePresentationPending,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
@@ -2757,6 +2761,20 @@ private fun ChordlyApp(
                 // PlaybackService owns the setting and queue extension so
                 // this path and the notification use exactly one loader.
                 controller?.toggleAutoplay()
+            },
+            queueAutoMixControl = { pillModifier ->
+                val autoMix by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+                val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
+                QueueAutoMixPill(
+                    checked = autoMix,
+                    enabled = !bitPerfectReady,
+                    onToggle = {
+                        if (!BitPerfectOutput.ready.value) {
+                            AppSettings.setSmartFadeEnabled(!AppSettings.smartFadeEnabled.value)
+                        }
+                    },
+                    modifier = pillModifier,
+                )
             },
             onJumpTo = { index ->
                 controller?.let { c ->

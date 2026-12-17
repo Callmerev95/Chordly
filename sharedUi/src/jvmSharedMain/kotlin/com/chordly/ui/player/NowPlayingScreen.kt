@@ -29,6 +29,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -95,6 +96,7 @@ import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
@@ -730,6 +732,8 @@ fun NowPlayingScreen(
     hasPrevious: Boolean,
     hasNext: Boolean,
     repeatMode: Int,
+    queueRepeatMode: Int = repeatMode,
+    queuePresentationPending: Boolean = false,
     shuffleEnabled: Boolean,
     autoplayEnabled: Boolean,
     signedIn: Boolean,
@@ -784,6 +788,8 @@ fun NowPlayingScreen(
     onQueueBulkAction: suspend (List<Song>, QueueBulkAction) -> Boolean = { _, _ -> false },
     onQueueRemoveEntries: suspend (List<QueueEntryIdentity>) -> Unit = {},
     onQueueAddAllToPlaylist: (List<Song>) -> Unit = {},
+    /** The platform's Settings-backed AutoMix control, sized by the queue row. */
+    queueAutoMixControl: (@Composable (Modifier) -> Unit)? = null,
     onOpenMenu: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     /**
@@ -1012,6 +1018,7 @@ fun NowPlayingScreen(
     var queueOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.QUEUE)
     }
+    var queueVisit by remember { mutableIntStateOf(0) }
     val queueSelection = remember { QueueSelectionState() }
     LaunchedEffect(queueOpen, controlsLocked) {
         if (!queueOpen || controlsLocked) queueSelection.clear()
@@ -1095,7 +1102,10 @@ fun NowPlayingScreen(
         // With the queue rather than after it, for the reason [openLyrics]
         // gives: left to the effect above, it was a second recomposition of
         // the whole player on the sleeve's first frame of moving.
-        if (opening) queueControlsOpen = true
+        if (opening) {
+            queueVisit++
+            queueControlsOpen = true
+        }
         queueOpen = opening
         if (opening) closeLyrics()
     }
@@ -1615,6 +1625,7 @@ fun NowPlayingScreen(
         if (playedBy != null) {
             onListenTogether()
         } else if (song.playbackSourceType == PlaybackSourceType.QUEUE) {
+            if (!queueOpen) queueVisit++
             queueOpen = true
             closeLyrics()
         } else {
@@ -1706,18 +1717,31 @@ fun NowPlayingScreen(
     // Lyrics, output and queue, with the output name under them — the row both
     // layouts end on, and the only thing in the landscape player's left column
     // besides the sleeve.
+    val queuePlaybackControls: @Composable () -> Unit = {
+        QueuePlaybackControls(
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            autoplayEnabled = autoplayEnabled,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onToggleAutoplay = onToggleAutoplay,
+            autoMixControl = queueAutoMixControl,
+        )
+    }
+
+    val queueRepeatBadgePresence = rememberQueueRepeatBadgePresence(queueOpen, repeatMode, shuffleEnabled)
+    val queueAutoplayBadgePresence = rememberQueueAutoplayBadgePresence(queueOpen, autoplayEnabled)
     val playerActions: @Composable () -> Unit = {
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
-            shuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
+            shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
+            queueRepeatBadgePresence = queueRepeatBadgePresence,
+            queueAutoplayBadgePresence = queueAutoplayBadgePresence,
             onToggleLyrics = toggleLyrics,
             onToggleQueue = toggleQueue,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onToggleAutoplay = onToggleAutoplay,
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
@@ -2461,6 +2485,10 @@ fun NowPlayingScreen(
                             onBulkAction = onQueueBulkAction,
                             onRemoveSelected = onQueueRemoveEntries,
                             onAddAllToPlaylist = onQueueAddAllToPlaylist,
+                            playbackControls = queuePlaybackControls,
+                            repeatMode = queueRepeatMode,
+                            presentationPending = queuePresentationPending,
+                            queueVisit = queueVisit,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -2884,7 +2912,11 @@ fun NowPlayingScreen(
                                                 travel = bandBottom - bandTop -
                                                     HEADER_HEIGHT.toPx(),
                                                 slide = queueSlide,
-                                                onHold = { queueDragging = it },
+                                                onHold = { dragging ->
+                                                    // Start at the anchor before the drag reveals the queue.
+                                                    if (dragging && !queueOpen) queueVisit++
+                                                    queueDragging = dragging
+                                                },
                                                 onSettle = { open ->
                                                     if (open != queueOpen) {
                                                         haptics.play(
@@ -4061,6 +4093,10 @@ fun NowPlayingScreen(
                                 onRemoveSelected = onQueueRemoveEntries,
                                 onAddAllToPlaylist = onQueueAddAllToPlaylist,
                                 onDragActiveChange = onQueueDragActiveChange,
+                                playbackControls = queuePlaybackControls,
+                                repeatMode = queueRepeatMode,
+                                presentationPending = queuePresentationPending,
+                                queueVisit = queueVisit,
                                 playerDeckInset = queueDeckInset,
                                     collapsePlayerOnScroll = true,
                                     onRevealPlayer = { if (!queueSelection.active) queueControlsOpen = true },
@@ -4127,13 +4163,19 @@ fun NowPlayingScreen(
                     // loading, "not available", status and blank lines titleMedium's
                     // 24sp, taller again in Devanagari or Thai — so every track change
                     // (sung line → loading line) grew the deck and shrank the sleeve.
+                    val lyricsPreviewHidden = hideLyricsPreview || !syncedLyricsEnabled
+                    val lyricSlot by animateDpAsState(
+                        targetValue = if (lyricsPreviewHidden && !lyricsOpen) 0.dp else lyricSlotHeight,
+                        label = "lyricSlot",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(lyricSlotHeight),
+                            .height(lyricSlot)
+                            .then(if (lyricSlot < lyricSlotHeight) Modifier.clipToBounds() else Modifier),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                    if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview) {
+                    if (!lyricsOpen && !lyricsPreviewHidden) {
                         CurrentLyricStrip(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
@@ -4147,17 +4189,6 @@ fun NowPlayingScreen(
                             // the queue behind it the same way the "Up next" glyph
                             // closes lyrics behind the queue.
                             onClick = openLyrics,
-                        )
-                    }
-                    if (!lyricsOpen && !syncedLyricsEnabled) {
-                        Text(
-                            text = "\u00A0",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset(y = 6.dp)
-                                .padding(vertical = 4.dp),
                         )
                     }
                     if (lyricsOpen) {

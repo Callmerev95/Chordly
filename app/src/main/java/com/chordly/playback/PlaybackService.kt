@@ -1998,6 +1998,7 @@ class PlaybackService : MediaLibraryService() {
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
         val facade = StableSessionPlayer(initialSessionPlayer)
         sessionFacade = facade
+        StableSessionPlayer.running = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
             facade,
@@ -2063,6 +2064,7 @@ class PlaybackService : MediaLibraryService() {
         } else {
             val replacement = StableSessionPlayer(next)
             sessionFacade = replacement
+            StableSessionPlayer.running = replacement
             mediaSession?.player = replacement
         }
     }
@@ -8634,6 +8636,7 @@ class PlaybackService : MediaLibraryService() {
         mediaSession?.release()
         mediaSession = null
         activeSessionPlayer = null
+        if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
         sessionFacade = null
         player?.removeListener(playbackListener)
         player?.removeAnalyticsListener(formatListener)
