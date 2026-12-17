@@ -1546,4 +1546,10 @@
     <string name="show_best_part">Nút Đoạn hay nhất</string>
     <string name="show_best_part_subtitle">Nút trên ảnh bìa để nhảy tới đoạn được nghe lại nhiều nhất của bài hát</string>
 
+    <string name="speed_dial">Quay số nhanh</string>
+    <string name="speed_dial_subtitle">Hiển thị Nghe lại của YouTube dạng lưới ở đầu Trang chủ</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Tùy chỉnh Trang chủ</string>
+    <string name="customize_home_subtitle">Hiện, ẩn và sắp xếp lại các mục</string>
+    <string name="home_section_top_picks">Lựa chọn hàng đầu cho bạn</string>
 </resources>

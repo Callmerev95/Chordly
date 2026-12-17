@@ -1609,4 +1609,10 @@
     <string name="show_best_part">Botón Mejor parte</string>
     <string name="show_best_part_subtitle">Un botón en la portada que salta a la parte de la canción que más se repite</string>
 
+    <string name="speed_dial">Marcación rápida</string>
+    <string name="speed_dial_subtitle">Muestra «Escuchar de nuevo» de YouTube como cuadrícula al principio de Inicio</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Personalizar Inicio</string>
+    <string name="customize_home_subtitle">Muestra, oculta y reordena secciones</string>
+    <string name="home_section_top_picks">Lo mejor para ti</string>
 </resources>

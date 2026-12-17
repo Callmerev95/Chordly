@@ -12,6 +12,7 @@ import com.chordly.BuildConfig
 import com.chordly.auth.AuthStore
 import com.chordly.data.canvas.SpotifyToken
 import com.chordly.data.innertube.StreamResolver
+import com.chordly.data.model.HomeLayout
 import com.chordly.data.lyrics.LyricsSource
 import com.chordly.data.sources.SourceKind
 import com.chordly.data.scrobbling.ScrobbleOutbox
@@ -20,6 +21,7 @@ import com.chordly.data.scrobbling.ScrobbleRetry
 import com.chordly.playback.EqLayout
 import com.chordly.playback.EqualizerPreset
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
 
 
 /**
@@ -194,6 +196,9 @@ enum class SongSort {
 object AppSettings {
 
     private lateinit var prefs: SharedPreferences
+
+    /** Home's layout is a list of rows, so it is stored as JSON rather than prefs of its own. */
+    private val homeLayoutJson = Json { ignoreUnknownKeys = true }
 
     /** Only for the Discord, WebDAV and SMB secrets — everything else on here is plain prefs. */
     private lateinit var authStore: AuthStore
@@ -512,8 +517,24 @@ object AppSettings {
     /** Home's Top Picks for You shelf. */
     val hideTopPicks = MutableStateFlow(false)
 
+    /**
+     * Speed dial on Home: the most-played picks drawn as a grid at the head of
+     * Home. Off keeps the shelf as the feed sends it.
+     */
+    val homeSpeedDial = MutableStateFlow(false)
+
+    /** Home's row of category chips (Podcasts, Romance, Relax…) at the top of the feed. */
+    val hideHomeChips = MutableStateFlow(false)
+
     /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
     val hideHomeMoods = MutableStateFlow(false)
+
+    /**
+     * The listener's own order and visibility for Home's rows. An empty layout
+     * is the default — the feed's own order, every row shown — and is what
+     * "Restore default" returns to.
+     */
+    val homeLayout = MutableStateFlow(HomeLayout.Default)
 
     /** Music videos are square wherever they show — see [com.chordly.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
@@ -1116,7 +1137,14 @@ object AppSettings {
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
+        homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
+        hideHomeChips.value = prefs.getBoolean(KEY_HIDE_HOME_CHIPS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
+        homeLayout.value = prefs.getString(KEY_HOME_LAYOUT, null)
+            ?.let { stored ->
+                runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
+            }
+            ?: HomeLayout.Default
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
         VideoThumbnails.square = squareVideoThumbnails.value
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
@@ -1585,10 +1613,30 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_HIDE_TOP_PICKS, value).apply()
     }
 
+    fun setHomeSpeedDial(value: Boolean) {
+        homeSpeedDial.value = value
+        prefs.edit().putBoolean(KEY_HOME_SPEED_DIAL, value).apply()
+    }
+
+    fun setHideHomeChips(value: Boolean) {
+        hideHomeChips.value = value
+        prefs.edit().putBoolean(KEY_HIDE_HOME_CHIPS, value).apply()
+    }
+
     fun setHideHomeMoods(value: Boolean) {
         hideHomeMoods.value = value
         prefs.edit().putBoolean(KEY_HIDE_HOME_MOODS, value).apply()
     }
+
+    /** Saves the listener's Home order and visibility. An empty layout restores the default. */
+    fun setHomeLayout(layout: HomeLayout) {
+        homeLayout.value = layout
+        prefs.edit()
+            .putString(KEY_HOME_LAYOUT, homeLayoutJson.encodeToString(HomeLayout.serializer(), layout))
+            .apply()
+    }
+
+    fun resetHomeLayout() = setHomeLayout(HomeLayout.Default)
 
     fun setSquareVideoThumbnails(value: Boolean) {
         squareVideoThumbnails.value = value
@@ -2449,6 +2497,9 @@ object AppSettings {
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
     private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
+    private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
+    private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
+    private const val KEY_HOME_LAYOUT = "home_layout"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"

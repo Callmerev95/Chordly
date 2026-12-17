@@ -1605,4 +1605,10 @@
     <string name="show_best_part">ベストパートボタン</string>
     <string name="show_best_part_subtitle">曲の中で最もリピートされている部分にジャンプするアートワーク上のボタン</string>
 
+    <string name="speed_dial">スピードダイヤル</string>
+    <string name="speed_dial_subtitle">YouTube の「もう一度聴く」をホームの一番上にグリッドで表示します</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">ホームをカスタマイズ</string>
+    <string name="customize_home_subtitle">セクションの表示・非表示・並べ替え</string>
+    <string name="home_section_top_picks">あなたへのトップピック</string>
 </resources>

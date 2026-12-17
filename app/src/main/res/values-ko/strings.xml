@@ -1467,4 +1467,10 @@
     <string name="show_best_part">베스트 파트 버튼</string>
     <string name="show_best_part_subtitle">곡에서 가장 많이 다시 듣는 부분으로 이동하는 아트워크 위의 버튼</string>
 
+    <string name="speed_dial">스피드 다이얼</string>
+    <string name="speed_dial_subtitle">YouTube의 \'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
+    <string name="hide_home_chips">카테고리 칩 숨기기</string>
+    <string name="customize_home">홈 맞춤설정</string>
+    <string name="customize_home_subtitle">섹션 표시, 숨기기 및 순서 변경</string>
+    <string name="home_section_top_picks">내 추천</string>
 </resources>

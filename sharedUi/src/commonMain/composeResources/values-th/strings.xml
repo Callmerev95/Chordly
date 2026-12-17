@@ -209,4 +209,6 @@
     <string name="mixes_none">ยังไม่มีมิกซ์ ฟังต่อไปแล้ว YouTube Music จะสร้างมิกซ์ให้คุณ</string>
     <string name="queue_add_to_playlist">เพิ่มไปยังเพลย์ลิสต์</string>
     <string name="queue_download">ดาวน์โหลด</string>
+    <string name="speed_dial">สปีดไดอัล</string>
+    <string name="home_chip_empty">ตอนนี้ยังไม่มีอะไรที่นี่</string>
 </resources>

@@ -1604,4 +1604,10 @@
     <string name="show_best_part">Tombol Bagian Terbaik</string>
     <string name="show_best_part_subtitle">Tombol pada sampul yang melompat ke bagian lagu yang paling sering diputar ulang</string>
 
+    <string name="speed_dial">Panggilan cepat</string>
+    <string name="speed_dial_subtitle">Tampilkan Dengarkan lagi dari YouTube sebagai kisi di bagian atas Beranda</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Sesuaikan Beranda</string>
+    <string name="customize_home_subtitle">Tampilkan, sembunyikan, dan atur ulang bagian</string>
+    <string name="home_section_top_picks">Pilihan Teratas untuk Anda</string>
 </resources>

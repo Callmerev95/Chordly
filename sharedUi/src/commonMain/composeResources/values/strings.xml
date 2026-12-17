@@ -295,4 +295,6 @@
          (see issue #59); open the tap when upstream ships translations. -->
     <string name="best_part" translatable="false">Best Part</string>
     <string name="best_part_description" translatable="false">Skip to the best part</string>
+    <string name="speed_dial">Speed dial</string>
+    <string name="home_chip_empty">Nothing here for this one right now.</string>
 </resources>

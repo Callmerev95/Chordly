@@ -1502,4 +1502,10 @@
     <string name="download_liked_songs">Download liked songs</string>
     <string name="download_liked_songs_subtitle">Downloads your Liked Music and every song you like from now on</string>
 
+    <string name="customize_home">Customize Home</string>
+    <string name="customize_home_subtitle">Show, hide and reorder sections</string>
+    <string name="home_section_top_picks">Top Picks</string>
+    <string name="speed_dial">Speed dial</string>
+    <string name="speed_dial_subtitle">Show YouTube\'s Listen again as a grid at the top of Home</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
 </resources>

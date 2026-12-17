@@ -209,4 +209,6 @@
     <string name="mixes_none">अभी कोई मिक्स नहीं है। सुनते रहें, YouTube Music आपके लिए मिक्स बनाएगा।</string>
     <string name="queue_add_to_playlist">प्लेलिस्ट में जोड़ें</string>
     <string name="queue_download">डाउनलोड</string>
+    <string name="speed_dial">स्पीड डायल</string>
+    <string name="home_chip_empty">अभी यहाँ कुछ नहीं है।</string>
 </resources>

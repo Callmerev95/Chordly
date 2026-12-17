@@ -1604,4 +1604,10 @@
     <string name="show_best_part">精彩片段按钮</string>
     <string name="show_best_part_subtitle">封面上的按钮，可跳转到歌曲中被重复播放最多的部分</string>
 
+    <string name="speed_dial">快速拨号</string>
+    <string name="speed_dial_subtitle">在首页顶部以网格显示 YouTube 的“再听一次”</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">自定义首页</string>
+    <string name="customize_home_subtitle">显示、隐藏并重新排列版块</string>
+    <string name="home_section_top_picks">为你精选</string>
 </resources>

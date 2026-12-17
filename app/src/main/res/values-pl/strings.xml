@@ -1682,4 +1682,10 @@
     <string name="show_best_part">Przycisk Najlepszy fragment</string>
     <string name="show_best_part_subtitle">Przycisk na okładce, który przeskakuje do najczęściej odtwarzanego fragmentu utworu</string>
 
+    <string name="speed_dial">Szybkie wybieranie</string>
+    <string name="speed_dial_subtitle">Pokazuj „Posłuchaj ponownie” z YouTube jako siatkę na górze strony głównej</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Dostosuj stronę główną</string>
+    <string name="customize_home_subtitle">Pokazuj, ukrywaj i zmieniaj kolejność sekcji</string>
+    <string name="home_section_top_picks">Najlepsze dla Ciebie</string>
 </resources>

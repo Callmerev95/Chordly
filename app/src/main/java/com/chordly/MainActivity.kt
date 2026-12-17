@@ -142,6 +142,9 @@ import com.chordly.data.NerdStats
 import com.chordly.data.TrackLog
 import com.chordly.data.innertube.InnertubeParser
 import com.chordly.data.model.BrowseType
+import com.chordly.data.model.HomeChip
+import com.chordly.data.model.HomeLayout
+import com.chordly.data.model.HomeSectionPref
 import com.chordly.data.model.HomeShelf
 import com.chordly.data.model.LikeStatus
 import com.chordly.data.model.PlaybackSourceType
@@ -195,6 +198,7 @@ import com.chordly.ui.screens.ListenTogetherScreen
 import com.chordly.ui.screens.PartyServerEditor
 import com.chordly.ui.screens.SignatureApiEditor
 import com.chordly.ui.screens.SettingsScreen
+import com.chordly.ui.screens.isSpeedDialSource
 import com.chordly.ui.screens.SourceEditorAlert
 import com.chordly.ui.screens.SourcesScreen
 import com.chordly.data.sources.TrackMatcher
@@ -308,6 +312,7 @@ import com.chordly.ui.components.topBarContentPadding
 import com.chordly.ui.components.topBarHeight
 import com.chordly.ui.components.AppLanguageDialog
 import com.chordly.ui.components.TranslationLanguageDialog
+import com.chordly.ui.components.HomeLayoutDialog
 import com.chordly.ui.components.LyricsSourcesDialog
 import com.chordly.ui.components.ServerEditorHost
 import com.chordly.ui.components.UpdateAvailableDialog
@@ -702,6 +707,7 @@ private fun ChordlyApp(
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
+    var showHomeLayoutEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
@@ -898,6 +904,7 @@ private fun ChordlyApp(
         }
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
+    val homeChipUi = rememberHomeChipUiState(viewModel, hideHomeVideos)
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
@@ -945,12 +952,7 @@ private fun ChordlyApp(
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
-    val addonCeiling = AppSettings.ceilingFor(
-        wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
-        cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
-        metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
-        override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
-    )
+    val addonCeiling = collectAddonCeiling()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -3313,6 +3315,7 @@ private fun ChordlyApp(
                                 },
                                 onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                 onLyricsSources = { showLyricsSources = true },
+                                onCustomizeHome = { showHomeLayoutEditor = true },
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
@@ -3571,7 +3574,7 @@ private fun ChordlyApp(
                             )
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                             TAB_HOME -> HomeScreen(
-                                state = visibleHomeState,
+                                state = if (homeChipUi.selectedChip != null) homeChipUi.chipFeed else visibleHomeState,
                                 listState = homeListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
@@ -3598,13 +3601,22 @@ private fun ChordlyApp(
                                     }
                                 },
                                 onItemLongPress = onShelfLongPress,
-                                onRetry = viewModel::loadHome,
+                                onRetry = {
+                                    homeChipUi.selectedChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
+                                },
                                 refreshing = MainViewModel.Feed.HOME in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                                 pullState = homePull,
                                 contentPadding = listPadding,
-                                onLoadMore = viewModel::loadMoreHome,
-                                loadingMore = homeLoadingMore,
+                                onLoadMore = if (homeChipUi.selectedChip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
+                                loadingMore = if (homeChipUi.selectedChip != null) homeChipUi.loadingMore else homeLoadingMore,
+                                chips = homeChipUi.chips,
+                                selectedChip = homeChipUi.selectedChip,
+                                onChipSelect = if (homeChipUi.hideHomeChips) null else { chip ->
+                                    viewModel.selectHomeChip(chip)
+                                    // The chip row is at the head of the feed; a new feed starts there.
+                                    scope.launch { homeListState.scrollToItem(0) }
+                                },
                                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                 topPicks = topPicks,
                                 topPicksLoading = topPicksLoading,
@@ -3615,6 +3627,7 @@ private fun ChordlyApp(
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                homeLayout = homeChipUi.homeLayout,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -5808,6 +5821,16 @@ private fun ChordlyApp(
             )
         }
 
+        if (showHomeLayoutEditor) {
+            HomeLayoutEditorHost(
+                state = visibleHomeState,
+                includeTopPicks = !hideTopPicks,
+                includeMoods = !hideHomeMoods,
+                hazeState = hazeState,
+                onDismiss = { showHomeLayoutEditor = false },
+            )
+        }
+
         if (songSortMenuOpen) {
             BackHandler { songSortMenuOpen = false }
             FrostedSortMenu(
@@ -6681,3 +6704,132 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The chip selection and Home layout state the Home tab reads. Its own
+ * composable keeps those collections and effects out of [ChordlyApp], which
+ * sits at the JVM's 64 KB method-size limit.
+ */
+private data class HomeChipUiState(
+    val hideHomeChips: Boolean,
+    val homeLayout: HomeLayout,
+    val chips: List<HomeChip>,
+    val selectedChip: HomeChip?,
+    val chipFeed: UiState<List<HomeShelf>>,
+    val loadingMore: Boolean,
+)
+
+@Composable
+private fun rememberHomeChipUiState(viewModel: MainViewModel, hideHomeVideos: Boolean): HomeChipUiState {
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
+    val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
+    val chips by viewModel.homeChips.collectAsStateWithLifecycle()
+    val selectedChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val chipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
+    val loadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    // A chip's feed goes through the same video filter as the whole one.
+    val visibleChipFeed = remember(chipFeed, hideHomeVideos) {
+        val loaded = chipFeed as? UiState.Success
+        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else chipFeed
+    }
+    // Hiding the chips mid-chip would strand Home on that category with no
+    // chip left to tap back out: back to the whole feed instead.
+    LaunchedEffect(hideHomeChips) {
+        if (hideHomeChips && viewModel.selectedHomeChip.value != null) viewModel.selectHomeChip(null)
+    }
+    return HomeChipUiState(hideHomeChips, homeLayout, chips, selectedChip, visibleChipFeed, loadingMore)
+}
+
+/**
+ * The stream ceiling addon rows in search are dimmed against. Collected rather
+ * than read once, so they re-dim the moment the quality setting, the connection
+ * or the watch's cap moves. Its own composable keeps [ChordlyApp] under the
+ * JVM's limit on the size of one method.
+ */
+@Composable
+private fun collectAddonCeiling() = AppSettings.ceilingFor(
+    wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
+    cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
+    metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
+    override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
+)
+
+/**
+ * [HomeLayoutDialog] with the rows it edits, worked out only while it is open.
+ *
+ * Its own composable rather than inline in [ChordlyApp], which sits at the
+ * JVM's 64 KB method-size limit: every remembered key and string resource read
+ * there costs bytecode in that one method.
+ */
+@Composable
+private fun HomeLayoutEditorHost(
+    state: UiState<List<HomeShelf>>,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    // Titles here are only ever seen in the editor, so they use the app's
+    // language even when the feed names a shelf in another.
+    val topPicksTitle = stringResource(R.string.home_section_top_picks)
+    val moodsTitle = stringResource(R.string.find_your_mood)
+    val recentsTitle = stringResource(R.string.shelf_recents)
+    val speedDialTitle = stringResource(R.string.speed_dial)
+    // Read here rather than passed in, to keep [ChordlyApp] under its size limit.
+    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+        homeSectionsFor(
+            state = state,
+            topPicksTitle = topPicksTitle,
+            moodsTitle = moodsTitle,
+            recentsTitle = recentsTitle,
+            includeTopPicks = includeTopPicks,
+            includeMoods = includeMoods,
+            speedDialTitle = speedDialTitle.takeIf { speedDial },
+        )
+    }
+    BackHandler(onBack = onDismiss)
+    HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
+}
+
+/**
+ * The Home rows as the feed would draw them, for [HomeLayoutDialog].
+ *
+ * Held outside the composition because [ChordlyApp] is already at the JVM's
+ * method-size limit; the editor only ever needs the keys and readable titles,
+ * not the row contents.
+ */
+private fun homeSectionsFor(
+    state: UiState<List<HomeShelf>>,
+    topPicksTitle: String,
+    moodsTitle: String,
+    recentsTitle: String,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+    /**
+     * Speed dial's title while it is switched on, else null. Its shelf is then
+     * listed under that name, as Home shows it, rather than the feed's title.
+     */
+    speedDialTitle: String? = null,
+): List<HomeSectionPref> = buildList {
+    if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+    val shelves = (state as? UiState.Success)?.data.orEmpty()
+    val speedDialShelf = speedDialTitle?.let {
+        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
+    }
+    shelves.forEachIndexed { index, shelf ->
+        val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
+        val title = when {
+            key == HomeLayout.RECENTS -> recentsTitle
+            shelf === speedDialShelf -> speedDialTitle
+            else -> shelf.title
+        }
+        add(HomeSectionPref(key, title))
+        if (index == 0 && includeMoods) {
+            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+        }
+    }
+    if (shelves.isEmpty() && includeMoods) {
+        add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+    }
+}.distinctBy { it.key }

@@ -209,4 +209,6 @@
     <string name="mixes_none">Noch keine Mixe. Hör weiter Musik, dann erstellt YouTube Music welche für dich.</string>
     <string name="queue_add_to_playlist">Zur Wiedergabeliste hinzufügen</string>
     <string name="queue_download">Herunterladen</string>
+    <string name="speed_dial">Kurzwahl</string>
+    <string name="home_chip_empty">Hierzu gibt es gerade nichts.</string>
 </resources>

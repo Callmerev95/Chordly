@@ -1589,4 +1589,10 @@
     <string name="show_best_part">En İyi Kısım düğmesi</string>
     <string name="show_best_part_subtitle">Kapak üzerinde, şarkının en çok tekrar dinlenen kısmına atlayan bir düğme</string>
 
+    <string name="speed_dial">Hızlı arama</string>
+    <string name="speed_dial_subtitle">YouTube\'un Tekrar dinle bölümünü Ana sayfanın en üstünde ızgara olarak göster</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Ana sayfayı özelleştir</string>
+    <string name="customize_home_subtitle">Bölümleri göster, gizle ve yeniden sırala</string>
+    <string name="home_section_top_picks">Sizin için öne çıkanlar</string>
 </resources>

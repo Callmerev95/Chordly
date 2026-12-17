@@ -1633,4 +1633,10 @@
     <string name="show_best_part">Schaltfläche „Bester Teil“</string>
     <string name="show_best_part_subtitle">Eine Schaltfläche auf dem Cover, die zur meistwiederholten Stelle des Songs springt</string>
 
+    <string name="speed_dial">Kurzwahl</string>
+    <string name="speed_dial_subtitle">YouTubes „Nochmal anhören“ als Raster oben auf der Startseite zeigen</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Startseite anpassen</string>
+    <string name="customize_home_subtitle">Bereiche einblenden, ausblenden und sortieren</string>
+    <string name="home_section_top_picks">Top-Titel für dich</string>
 </resources>

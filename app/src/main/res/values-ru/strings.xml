@@ -1674,4 +1674,10 @@
     <string name="show_best_part">Кнопка «Лучший момент»</string>
     <string name="show_best_part_subtitle">Кнопка на обложке, которая переходит к самому переслушиваемому моменту песни</string>
 
+    <string name="speed_dial">Быстрый набор</string>
+    <string name="speed_dial_subtitle">Показывать «Слушать снова» из YouTube сеткой вверху главной</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Настроить главную</string>
+    <string name="customize_home_subtitle">Показывать, скрывать и менять порядок разделов</string>
+    <string name="home_section_top_picks">Лучшее для вас</string>
 </resources>

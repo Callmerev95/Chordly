@@ -1632,4 +1632,10 @@
     <string name="show_best_part">बेस्ट पार्ट बटन</string>
     <string name="show_best_part_subtitle">आर्टवर्क पर एक बटन जो गाने के उस हिस्से पर ले जाता है जिसे लोग सबसे ज़्यादा दोबारा सुनते हैं</string>
 
+    <string name="speed_dial">स्पीड डायल</string>
+    <string name="speed_dial_subtitle">YouTube की \'फिर से सुनें\' को होम के सबसे ऊपर ग्रिड के रूप में दिखाएं</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">होम को अनुकूलित करें</string>
+    <string name="customize_home_subtitle">सेक्शन दिखाएँ, छिपाएँ और क्रम बदलें</string>
+    <string name="home_section_top_picks">आपके लिए टॉप पिक्स</string>
 </resources>

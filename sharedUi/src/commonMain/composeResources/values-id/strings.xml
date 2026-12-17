@@ -209,4 +209,6 @@
     <string name="mixes_none">Belum ada mix. Terus dengarkan dan YouTube Music akan membuatkannya untuk Anda.</string>
     <string name="queue_add_to_playlist">Tambahkan ke playlist</string>
     <string name="queue_download">Unduh</string>
+    <string name="speed_dial">Panggilan cepat</string>
+    <string name="home_chip_empty">Belum ada apa pun di sini.</string>
 </resources>

@@ -1576,4 +1576,10 @@
     <string name="show_best_part">Pulsante Parte migliore</string>
     <string name="show_best_part_subtitle">Un pulsante sulla copertina che salta alla parte del brano più riascoltata</string>
 
+    <string name="speed_dial">Selezione rapida</string>
+    <string name="speed_dial_subtitle">Mostra «Ascolta di nuovo» di YouTube come griglia in cima alla Home</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">Personalizza Home</string>
+    <string name="customize_home_subtitle">Mostra, nascondi e riordina le sezioni</string>
+    <string name="home_section_top_picks">I migliori per te</string>
 </resources>

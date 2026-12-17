@@ -1609,4 +1609,10 @@
     <string name="show_best_part">ปุ่มท่อนที่ดีที่สุด</string>
     <string name="show_best_part_subtitle">ปุ่มบนภาพปกที่ข้ามไปยังท่อนของเพลงที่คนเปิดซ้ำมากที่สุด</string>
 
+    <string name="speed_dial">สปีดไดอัล</string>
+    <string name="speed_dial_subtitle">แสดง ฟังอีกครั้ง ของ YouTube เป็นตารางที่ด้านบนของหน้าแรก</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="customize_home">ปรับแต่งหน้าแรก</string>
+    <string name="customize_home_subtitle">แสดง ซ่อน และจัดลำดับส่วนใหม่</string>
+    <string name="home_section_top_picks">สุดยอดสำหรับคุณ</string>
 </resources>

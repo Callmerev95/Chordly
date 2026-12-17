@@ -209,4 +209,6 @@
     <string name="mixes_none">עדיין אין מיקסים. המשיכו להאזין ו-YouTube Music ייצור עבורכם מיקסים.</string>
     <string name="queue_add_to_playlist">הוספה לפלייליסט</string>
     <string name="queue_download">הורדה</string>
+    <string name="speed_dial">חיוג מהיר</string>
+    <string name="home_chip_empty">אין כאן כלום כרגע.</string>
 </resources>
