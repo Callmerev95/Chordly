@@ -5977,45 +5977,9 @@ private fun ChordlyApp(
         }
 
         if (showLastfmLogin) {
-            var usernameInput by remember { mutableStateOf("") }
-            var passwordInput by remember { mutableStateOf("") }
-            var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmLoading by remember { mutableStateOf(false) }
-            LastfmLoginAlert(
+            LastfmLoginHost(
                 hazeState = hazeState,
-                usernameInput = usernameInput,
-                onUsernameInputChange = { usernameInput = it },
-                passwordInput = passwordInput,
-                onPasswordInputChange = { passwordInput = it },
-                error = lastfmError,
-                loading = lastfmLoading,
-                onSignIn = {
-                    lastfmLoading = true
-                    lastfmError = null
-                    scope.launch {
-                        try {
-                            LastFM.initialize(
-                                apiKey = AppSettings.lastfmApiKey.value,
-                                secret = AppSettings.lastfmSecret.value,
-                            )
-                            LastFM.getMobileSession(usernameInput.trim(), passwordInput)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    showLastfmLogin = false
-                                }
-                                .onFailure { e ->
-                                    lastfmError = e.message ?: context.getString(R.string.login_failed)
-                                }
-                        } catch (e: Exception) {
-                            lastfmError = e.message ?: context.getString(R.string.login_failed)
-                        } finally {
-                            lastfmLoading = false
-                        }
-                    }
-                },
-                onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
+                onDismiss = { showLastfmLogin = false },
             )
         }
 
@@ -6827,6 +6791,88 @@ private fun ProxyEditorHost(
             onSaved = onDismissSource,
         )
     }
+}
+
+/**
+ * Last.fm's web sign-in, hosted outside [ChordlyApp] to keep that method under
+ * the JVM size limit. The approval page opens in the browser, and the token is
+ * polled until Last.fm approves it or it expires.
+ */
+@Composable
+private fun LastfmLoginHost(
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val loginScope = rememberCoroutineScope()
+    var lastfmToken by remember { mutableStateOf<String?>(null) }
+    var lastfmError by remember { mutableStateOf<String?>(null) }
+    var lastfmStarting by remember { mutableStateOf(false) }
+
+    fun openLastfmPage(token: String) {
+        runCatching {
+            val url = LastFM.getAuthUrl(token)
+            require(LastFM.isAllowedAuthUrl(url)) { "Last.fm sign-in URL is not trusted" }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
+    }
+
+    LastfmLoginAlert(
+        hazeState = hazeState,
+        waiting = lastfmToken != null,
+        error = lastfmError,
+        onSignIn = {
+            lastfmError = null
+            lastfmToken?.let {
+                openLastfmPage(it)
+                return@LastfmLoginAlert
+            }
+            if (lastfmStarting) return@LastfmLoginAlert
+            lastfmStarting = true
+            loginScope.launch {
+                val token = runCatching {
+                    val apiKey = AppSettings.lastfmApiKey.value.trim()
+                    val secret = AppSettings.lastfmSecret.value.trim()
+                    require(apiKey.isNotBlank() && secret.isNotBlank()) {
+                        "Last.fm API credentials are not configured for this build"
+                    }
+                    LastFM.configure(
+                        endpoint = AppSettings.lastfmEndpoint.value.ifBlank { LastFM.DEFAULT_API_ENDPOINT },
+                        apiKey = apiKey,
+                        secret = secret,
+                        sessionKey = AppSettings.lastfmSessionKey.value.ifBlank { null },
+                    )
+                    LastFM.initialize(apiKey = apiKey, secret = secret)
+                    LastFM.getToken().getOrThrow().token
+                }.getOrElse { e ->
+                    lastfmError = e.message ?: context.getString(R.string.login_failed)
+                    lastfmStarting = false
+                    return@launch
+                }
+                lastfmStarting = false
+                lastfmToken = token
+                openLastfmPage(token)
+                LastFM.awaitSession(token)
+                    .onSuccess { auth ->
+                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmUsername(auth.session.name)
+                        AppSettings.setLastfmEnabled(true)
+                        lastfmToken = null
+                        onDismiss()
+                    }
+                    .onFailure { e ->
+                        lastfmToken = null
+                        lastfmError =
+                            if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
+                                context.getString(R.string.lastfm_sign_in_expired)
+                            } else {
+                                e.message ?: context.getString(R.string.login_failed)
+                            }
+                    }
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

@@ -396,6 +396,10 @@
     <string name="integrate_spotify_canvas">Siapkan Spotify Canvas</string>
     <string name="lastfm_login">Login Last.fm</string>
     <string name="lastfm_login_description">Masuk dengan akun Last.fm Anda untuk mengaktifkan scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Izinkan Chordly di halaman Last.fm, lalu kembali ke sini. Proses ini selesai otomatis.</string>
+    <string name="lastfm_continue_in_browser">Lanjutkan ke Last.fm</string>
+    <string name="lastfm_open_again">Buka Last.fm lagi</string>
+    <string name="lastfm_sign_in_expired">Sesi masuk itu kedaluwarsa. Ketuk Lanjutkan ke Last.fm untuk mencoba lagi.</string>
     <string name="lastfm_now_playing_subtitle">Perbarui Last.fm dengan apa yang sedang Anda dengarkan</string>
     <string name="lead_with_song">Utamakan lagu</string>
     <string name="lead_with_song_subtitle">Menempatkan judul pada baris tebal, bukan artis</string>
@@ -683,7 +687,7 @@
     <string name="no_lyrics_sources_enabled">Tidak ada. Lirik tidak akan diambil.</string>
     <string name="song_cache_large_subtitle">Menyimpan hingga %1$s audio yang diunduh di disk. Ini dapat memakan porsi ruang kosong yang cukup besar.</string>
     <string name="song_cache_limit_subtitle">Menyimpan audio yang diunduh di disk untuk pencarian posisi dan pemutaran ulang instan</string>
-    <string name="replay_genres_enabled_subtitle">Meminta genre artis dari Last.fm. Hanya nama artis yang dikirim.</string>
+    <string name="replay_genres_enabled_subtitle">Meminta genre artis dari MusicBrainz. Hanya nama artis yang dikirim.</string>
     <string name="replay_genres_disabled_subtitle">Grafik genre Replay tetap tersembunyi selama ini nonaktif</string>
     <string name="swipe_plays_next">Menggeser lagu memutarnya berikutnya</string>
     <string name="swipe_adds_to_queue">Saat dinonaktifkan, menggeser menambahkan lagu ke akhir antrean</string>

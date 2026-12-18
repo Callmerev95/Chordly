@@ -422,6 +422,10 @@
     <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
     <string name="lastfm_login">เข้าสู่ระบบ Last.fm</string>
     <string name="lastfm_login_description">ลงชื่อเข้าใช้บัญชี Last.fm ของคุณเพื่อเปิดใช้งานการสโครบเบิล</string>
+    <string name="lastfm_waiting_for_approval">อนุญาต Chordly บนหน้า Last.fm แล้วกลับมาที่นี่ ระบบจะดำเนินการต่อให้เอง</string>
+    <string name="lastfm_continue_in_browser">ไปที่ Last.fm</string>
+    <string name="lastfm_open_again">เปิด Last.fm อีกครั้ง</string>
+    <string name="lastfm_sign_in_expired">การลงชื่อเข้าใช้นั้นหมดอายุแล้ว แตะไปที่ Last.fm เพื่อลองอีกครั้ง</string>
     <string name="lastfm_now_playing_subtitle">อัปเดต Last.fm ด้วยสิ่งที่คุณกำลังฟัง</string>
     <string name="scrobble_primary_artist_only">สโครบเบิลเฉพาะศิลปินหลัก</string>
     <string name="scrobble_primary_artist_only_subtitle">ใช้ศิลปินคนแรกเมื่อแทร็กมีเครดิตหลายศิลปิน</string>
@@ -712,7 +716,7 @@
     <string name="no_lyrics_sources_enabled">ไม่มี จะไม่มีการดึงเนื้อเพลง</string>
     <string name="song_cache_large_subtitle">เก็บเสียงที่ดาวน์โหลดไว้บนดิสก์สูงสุด %1$s ซึ่งอาจใช้พื้นที่ว่างของคุณไปมาก</string>
     <string name="song_cache_limit_subtitle">เก็บเสียงที่ดาวน์โหลดไว้บนดิสก์เพื่อการเลื่อนฟังและฟังซ้ำได้ทันที</string>
-    <string name="replay_genres_enabled_subtitle">ขอข้อมูลแนวเพลงของศิลปินจาก Last.fm โดยส่งเฉพาะชื่อศิลปินเท่านั้น</string>
+    <string name="replay_genres_enabled_subtitle">ขอข้อมูลแนวเพลงของศิลปินจาก MusicBrainz โดยส่งเฉพาะชื่อศิลปินเท่านั้น</string>
     <string name="replay_genres_disabled_subtitle">กราฟแนวเพลงใน Replay จะซ่อนอยู่ตราบใดที่ปิดอยู่</string>
     <string name="swipe_plays_next">การปัดเพลงจะเล่นเพลงนั้นต่อไป</string>
     <string name="swipe_adds_to_queue">เมื่อปิด การปัดจะเพิ่มเพลงไปที่ท้ายคิวแทน</string>

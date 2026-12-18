@@ -396,6 +396,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvasを設定</string>
     <string name="lastfm_login">Last.fmログイン</string>
     <string name="lastfm_login_description">Last.fmアカウントでログインするとスクロブリングが有効になります。</string>
+    <string name="lastfm_waiting_for_approval">Last.fm のページで Chordly を許可して、ここに戻ってください。自動的に完了します。</string>
+    <string name="lastfm_continue_in_browser">Last.fm に進む</string>
+    <string name="lastfm_open_again">Last.fm をもう一度開く</string>
+    <string name="lastfm_sign_in_expired">サインインの有効期限が切れました。「Last.fm に進む」をタップして再試行してください。</string>
     <string name="lastfm_now_playing_subtitle">今聴いているものをLast.fmに反映します</string>
     <string name="lead_with_song">曲名を先頭に</string>
     <string name="lead_with_song_subtitle">太字の行にアーティストではなく曲名を表示します</string>
@@ -683,7 +687,7 @@
     <string name="no_lyrics_sources_enabled">なし。歌詞は取得されません。</string>
     <string name="song_cache_large_subtitle">ダウンロードした音声を最大%1$sまでディスクに保持します。空き容量をかなり使用することがあります。</string>
     <string name="song_cache_limit_subtitle">即座にシークや再生ができるよう、ダウンロードした音声をディスクに保持します</string>
-    <string name="replay_genres_enabled_subtitle">Last.fmにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>
+    <string name="replay_genres_enabled_subtitle">MusicBrainzにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>
     <string name="replay_genres_disabled_subtitle">オフの間はReplayのジャンルグラフが表示されません</string>
     <string name="swipe_plays_next">曲をスワイプすると次に再生します</string>
     <string name="swipe_adds_to_queue">オフにすると、スワイプした曲は再生キューの末尾に追加されます</string>
