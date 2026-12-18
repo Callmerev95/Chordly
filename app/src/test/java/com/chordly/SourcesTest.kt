@@ -97,6 +97,23 @@ class SourcesTest {
         assertTrue(SourceResolver.worthSwapping(atmos, StreamFormat(codec = "aac", kbps = 332)))
     }
 
+    @Test
+    fun `AC-4 is tagged as Dolby Atmos too`() {
+        val ac4 = StreamFormat(codec = "ac4")
+        assertTrue(ac4.isDolbyAtmos)
+        assertFalse(ac4.isLossless == true)
+        assertEquals("Dolby Atmos", ac4.summary)
+        assertTrue(ModuleSource.unplayable(ac4, atmosAllowed = false))
+        assertFalse(ModuleSource.unplayable(ac4, atmosAllowed = true))
+        assertTrue(
+            com.chordly.data.sources.addon.AddonStream(
+                url = "https://cdn.example/ac4",
+                format = "ac4",
+                codec = "ac4",
+            ).isDolbyAtmos,
+        )
+    }
+
     /**
      * ...and premium only where it is allowed to play. E-AC-3 ships with the
      * vendor image, not with Android, and a module that answers every request

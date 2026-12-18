@@ -1641,4 +1641,12 @@
     <string name="keep_screen_on_subtitle">Mantiene la pantalla encendida mientras Reproduciendo está abierto; el tiempo de espera de tu dispositivo no cambia</string>
     <string name="auto_local_permission_title">Permite el acceso a la música de tu teléfono</string>
     <string name="auto_local_permission_subtitle">Abre Chordly en tu teléfono para permitirlo</string>
+    <string name="auto_play_on_bluetooth_connection">Reproducir al conectar Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Reanuda la reproducción cuando se conectan auriculares o un altavoz Bluetooth, salvo que la hayas pausado tú</string>
+    <string name="haptic_feedback">Respuesta táctil</string>
+    <string name="haptic_feedback_subtitle">Vibra al usar los controles y cuando la reproducción se pausa, se reanuda o cambia de pista, en este teléfono y en un reloj vinculado.</string>
+    <string name="bt_codec_upgrade_title">Cambiar a %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Información del teléfono, toca 7 veces Número de compilación para activar Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="source_needs_lossless_bt_upgrade">Necesita una salida sin pérdida · Bluetooth usa %1$s, pero tus auriculares admiten %2$s</string>
 </resources>

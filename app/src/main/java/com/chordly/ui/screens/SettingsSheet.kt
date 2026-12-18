@@ -162,6 +162,7 @@ import com.chordly.data.settings.OutputPcmMode
 import com.chordly.data.settings.BitPerfectMode
 import com.chordly.playback.AudioOutputStatus
 import com.chordly.playback.audio.bitperfect.BitPerfectOutput
+import com.chordly.ui.haptics.HapticsSettings
 import com.chordly.data.settings.AutomixPerformanceMode
 import com.chordly.playback.smart.AutomixModels
 import com.chordly.R
@@ -236,6 +237,8 @@ fun SettingsScreen(
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val autoPlayOnBluetoothConnection by AppSettings.autoPlayOnBluetoothConnection.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
@@ -958,6 +961,21 @@ fun SettingsScreen(
                 }
             }
             val sleepTimerFadeOutTitle = stringResource(R.string.sleep_timer_fade_out)
+            val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
+            row(hapticFeedbackTitle, "haptic", "vibration", "feedback", "touch", "watch") {
+                SettingsRow(
+                    icon = SfIcons.SmartButton,
+                    title = hapticFeedbackTitle,
+                    subtitle = stringResource(R.string.haptic_feedback_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = hapticFeedback,
+                            onCheckedChange = AppSettings::setHapticFeedbackEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setHapticFeedbackEnabled(!hapticFeedback) },
+                )
+            }
             row(sleepTimerFadeOutTitle, "sleep", "timer", "fade") {
                 SettingsRow(
                     icon = SfIcons.SleepTimer,
@@ -970,6 +988,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setSleepTimerFadeOut(!sleepTimerFadeOut) },
+                )
+            }
+            val autoPlayOnBluetoothConnectionTitle = stringResource(R.string.auto_play_on_bluetooth_connection)
+            row(autoPlayOnBluetoothConnectionTitle, "bluetooth", "auto", "play") {
+                SettingsRow(
+                    icon = SfIcons.Bluetooth,
+                    title = autoPlayOnBluetoothConnectionTitle,
+                    subtitle = stringResource(R.string.auto_play_on_bluetooth_connection_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = autoPlayOnBluetoothConnection,
+                            onCheckedChange = AppSettings::setAutoPlayOnBluetoothConnection,
+                        )
+                    },
+                    onClick = { AppSettings.setAutoPlayOnBluetoothConnection(!autoPlayOnBluetoothConnection) },
                 )
             }
             val spatialAudioTitle = stringResource(R.string.spatial_audio)
@@ -3300,7 +3333,9 @@ internal fun <T> ChoiceGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = available) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (HapticsSettings.enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         onSelect(option)
                     }
                     .alpha(if (available) 1f else 0.45f)

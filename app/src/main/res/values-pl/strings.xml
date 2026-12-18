@@ -1714,4 +1714,12 @@
     <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
     <string name="auto_local_permission_title">Zezwól na dostęp do muzyki na telefonie</string>
     <string name="auto_local_permission_subtitle">Otwórz Chordly na telefonie, aby zezwolić</string>
+    <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
+    <string name="haptic_feedback">Sprzężenie haptyczne</string>
+    <string name="haptic_feedback_subtitle">Wibruje podczas korzystania z elementów sterujących oraz gdy odtwarzanie zostaje wstrzymane, wznowione lub zmienia się utwór, na tym telefonie i połączonym zegarku.</string>
+    <string name="bt_codec_upgrade_title">Przełącz na %1$s</string>
+    <string name="bt_codec_upgrade_detail">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Informacje o telefonie, dotknij 7 razy Numer kompilacji, aby włączyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s, ale twoje słuchawki obsługują %2$s</string>
 </resources>

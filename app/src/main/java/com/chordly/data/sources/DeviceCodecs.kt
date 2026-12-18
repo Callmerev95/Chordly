@@ -75,7 +75,7 @@ object DeviceCodecs {
      * than taken from Media3's `MimeTypes`, so that everything outside
      * [media3Decoders] stays clear of the unstable API surface.
      */
-    private val DOLBY_MIMES = listOf("audio/eac3-joc", "audio/eac3")
+    private val DOLBY_MIMES = listOf("audio/eac3-joc", "audio/eac3", "audio/ac4")
 
     @Volatile
     private var probed: Boolean? = null

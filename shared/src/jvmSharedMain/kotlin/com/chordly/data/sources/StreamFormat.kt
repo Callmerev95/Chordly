@@ -39,9 +39,9 @@ data class StreamFormat(
     val isLossless: Boolean?
         get() = codec?.let { it in LOSSLESS_CODECS }
 
-    /** Dolby Atmos carried in E-AC-3 JOC. This is immersive, but not lossless. */
+    /** Dolby Atmos carried in E-AC-3 JOC or AC-4. This is immersive, but not lossless. */
     val isDolbyAtmos: Boolean
-        get() = codec in DOLBY_ATMOS_CODECS
+        get() = codec?.lowercase(Locale.ROOT) in DOLBY_ATMOS_CODECS
 
     /** "24-bit · 192 kHz", "FLAC", "320 kbps" — whichever parts are known. */
     val summary: String
@@ -54,6 +54,6 @@ data class StreamFormat(
 
     private companion object {
         val LOSSLESS_CODECS = setOf("flac", "alac", "wav", "aiff", "ape", "wv", "dsf", "dff")
-        val DOLBY_ATMOS_CODECS = setOf("eac3-joc", "ec3-joc", "dolby-atmos")
+        val DOLBY_ATMOS_CODECS = setOf("eac3-joc", "ec3-joc", "dolby-atmos", "ac4", "ac-4")
     }
 }

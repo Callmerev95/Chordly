@@ -1670,4 +1670,12 @@
     <string name="keep_screen_on_subtitle">Garde l\'écran allumé tant que la lecture en cours est ouverte ; la mise en veille de l\'appareil reste inchangée</string>
     <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
     <string name="auto_local_permission_subtitle">Ouvrez Chordly sur votre téléphone pour l’autoriser</string>
+    <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
+    <string name="haptic_feedback">Retour haptique</string>
+    <string name="haptic_feedback_subtitle">Vibre avec les commandes et lorsque la lecture est mise en pause, reprend ou change de piste, sur ce téléphone et une montre associée.</string>
+    <string name="bt_codec_upgrade_title">Passer en %1$s</string>
+    <string name="bt_codec_upgrade_detail">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir À propos du téléphone, touchez 7 fois Numéro de build pour activer les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Nécessite une sortie sans perte · Le Bluetooth est en %1$s, mais vos écouteurs prennent en charge %2$s</string>
 </resources>

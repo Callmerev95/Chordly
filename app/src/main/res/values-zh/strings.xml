@@ -1636,4 +1636,12 @@
     <string name="keep_screen_on_subtitle">打开“正在播放”时保持屏幕常亮；设备的息屏时间不变</string>
     <string name="auto_local_permission_title">允许访问手机上的音乐</string>
     <string name="auto_local_permission_subtitle">在手机上打开 Chordly 以允许访问</string>
+    <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
+    <string name="haptic_feedback">触感反馈</string>
+    <string name="haptic_feedback_subtitle">在使用控件以及播放暂停、继续或切换曲目时，在此手机和已配对的手表上振动。</string>
+    <string name="bt_codec_upgrade_title">切换到 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开“关于手机”，连续点按版本号 7 次开启开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="source_needs_lossless_bt_upgrade">需要无损输出 · 蓝牙正在使用 %1$s，但你的耳机支持 %2$s</string>
 </resources>

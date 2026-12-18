@@ -1706,4 +1706,12 @@
     <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
     <string name="auto_local_permission_title">Разрешите доступ к музыке на телефоне</string>
     <string name="auto_local_permission_subtitle">Откройте Chordly на телефоне, чтобы разрешить</string>
+    <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="haptic_feedback">Тактильная отдача</string>
+    <string name="haptic_feedback_subtitle">Вибрация при использовании элементов управления и при паузе, возобновлении или смене трека — на этом телефоне и подключённых часах.</string>
+    <string name="bt_codec_upgrade_title">Переключить на %1$s</string>
+    <string name="bt_codec_upgrade_detail">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «Для разработчиков», и выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="bt_codec_upgrade_detail_enable">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «О телефоне», 7 раз нажмите «Номер сборки», чтобы включить режим разработчика, затем выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="source_needs_lossless_bt_upgrade">Нужен вывод без потерь · Bluetooth работает на %1$s, но ваши наушники поддерживают %2$s</string>
 </resources>

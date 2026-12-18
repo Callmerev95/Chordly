@@ -4,6 +4,7 @@ import android.media.AudioDeviceInfo
 import com.chordly.playback.audio.LosslessOutput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,5 +83,47 @@ class LosslessOutputTest {
         )
         assertFalse(state.capable)
         assertTrue(state.bluetoothCodecUnknown)
+    }
+
+    @Test
+    fun `AAC with LDAC selectable gets LDAC suggested`() {
+        val state = LosslessOutput.decide(
+            outputTypes = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
+            bluetoothCodec = "AAC",
+            bluetoothSampleRateHz = 44_100,
+            bluetoothActive = true,
+            bluetoothSelectable = listOf("AAC", "LDAC", "SBC"),
+        )
+        assertFalse(state.capable)
+        assertEquals("AAC", state.bluetoothCodec)
+        assertEquals("LDAC", state.betterBluetoothCodec)
+    }
+
+    @Test
+    fun `nothing is suggested when current codec passes or no better codec is offered`() {
+        assertNull(LosslessOutput.betterBluetoothCodec("LDAC", 96_000, listOf("AAC", "LDAC", "SBC")))
+        assertNull(LosslessOutput.betterBluetoothCodec("AAC", 44_100, listOf("AAC", "SBC")))
+        assertNull(LosslessOutput.betterBluetoothCodec("AAC", 44_100, emptyList()))
+    }
+
+    @Test
+    fun `aptX Lossless is preferred over LDAC and LDAC over LHDC`() {
+        assertEquals(
+            "aptX Lossless",
+            LosslessOutput.betterBluetoothCodec("SBC", null, listOf("LHDC V5", "LDAC", "aptX Lossless")),
+        )
+        assertEquals("LDAC", LosslessOutput.betterBluetoothCodec("SBC", null, listOf("LHDC V5", "LDAC")))
+    }
+
+    @Test
+    fun `wired output gets no Bluetooth codec suggestion`() {
+        val state = LosslessOutput.decide(
+            outputTypes = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES),
+            bluetoothCodec = "AAC",
+            bluetoothActive = false,
+            bluetoothSelectable = listOf("AAC", "LDAC"),
+        )
+        assertTrue(state.capable)
+        assertNull(state.betterBluetoothCodec)
     }
 }

@@ -207,4 +207,32 @@ class BluetoothAudioTrackerTest {
         assertFalse(nonAuthoritativeHiRes.codecName.contains("LDAC", ignoreCase = true))
         assertEquals("Not exposed by Android", nonAuthoritativeHiRes.bitrateLabel)
     }
+
+    @Test
+    fun selectableCodecsAreKeptAlongsideActiveCodec() {
+        val status = FakeCodecStatus(
+            selectable = listOf(
+                FakeCodecConfig(BluetoothAudioTracker.SOURCE_CODEC_TYPE_AAC, "AAC"),
+                FakeCodecConfig(BluetoothAudioTracker.SOURCE_CODEC_TYPE_LDAC, "LDAC"),
+                FakeCodecConfig(BluetoothAudioTracker.SOURCE_CODEC_TYPE_SBC, "SBC"),
+            ),
+        )
+        val selectable = BluetoothAudioTracker.reflectiveSelectable(status)
+
+        assertEquals(listOf("AAC", "LDAC", "SBC"), selectable)
+    }
+
+    private class FakeCodecConfig(
+        private val codecType: Int,
+        private val name: String,
+    ) {
+        fun getCodecType(): Int = codecType
+        fun getCodecName(): String = name
+    }
+
+    private class FakeCodecStatus(
+        private val selectable: List<FakeCodecConfig>,
+    ) {
+        fun getCodecsSelectableCapabilities(): List<FakeCodecConfig> = selectable
+    }
 }

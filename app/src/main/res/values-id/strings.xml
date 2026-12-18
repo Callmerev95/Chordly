@@ -1636,4 +1636,12 @@
     <string name="keep_screen_on_subtitle">Menjaga layar tetap menyala selama Sedang Diputar terbuka; batas waktu layar perangkat tidak berubah</string>
     <string name="auto_local_permission_title">Izinkan akses ke musik di ponsel</string>
     <string name="auto_local_permission_subtitle">Buka Chordly di ponsel untuk mengizinkannya</string>
+    <string name="auto_play_on_bluetooth_connection">Putar otomatis saat Bluetooth tersambung</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Melanjutkan pemutaran saat headphone atau speaker Bluetooth tersambung, kecuali Anda menjedanya sendiri</string>
+    <string name="haptic_feedback">Umpan balik haptik</string>
+    <string name="haptic_feedback_subtitle">Bergetar pada kontrol dan saat Anda menjeda, melanjutkan, atau mengganti lagu secara manual.</string>
+    <string name="bt_codec_upgrade_title">Beralih ke %1$s</string>
+    <string name="bt_codec_upgrade_detail">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Tentang ponsel, ketuk Nomor versi 7 kali untuk mengaktifkan Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Perlu output lossless · Bluetooth memakai %1$s, tetapi headphone Anda mendukung %2$s</string>
 </resources>

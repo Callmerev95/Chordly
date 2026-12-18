@@ -1499,4 +1499,12 @@
     <string name="keep_screen_on_subtitle">재생 화면이 열려 있는 동안 화면을 켜 둡니다. 기기의 화면 자동 꺼짐 설정은 바뀌지 않습니다</string>
     <string name="auto_local_permission_title">휴대전화의 음악에 대한 액세스를 허용하세요</string>
     <string name="auto_local_permission_subtitle">휴대전화에서 Chordly를 열어 허용하세요</string>
+    <string name="auto_play_on_bluetooth_connection">블루투스 연결 시 자동 재생</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">블루투스 헤드폰이나 스피커가 연결되면 재생을 다시 시작합니다. 직접 일시정지한 경우는 제외됩니다</string>
+    <string name="haptic_feedback">햅틱 피드백</string>
+    <string name="haptic_feedback_subtitle">이 휴대폰과 페어링된 시계에서 컨트롤을 사용할 때와 재생이 일시중지, 재개 또는 트랙이 바뀔 때 진동합니다.</string>
+    <string name="bt_codec_upgrade_title">%1$s(으)로 전환</string>
+    <string name="bt_codec_upgrade_detail">헤드폰이 %1$s을(를) 지원하지만 휴대전화는 %2$s을(를) 사용 중입니다. 탭하여 개발자 옵션을 열고 블루투스 오디오 코덱을 %1$s(으)로 설정하세요.</string>
+    <string name="bt_codec_upgrade_detail_enable">헤드폰이 %1$s을(를) 지원하지만 휴대전화는 %2$s을(를) 사용 중입니다. 탭하여 휴대전화 정보를 열고 빌드 번호를 7번 탭해 개발자 옵션을 켠 다음 블루투스 오디오 코덱을 %1$s(으)로 설정하세요.</string>
+    <string name="source_needs_lossless_bt_upgrade">무손실 출력 필요 · 블루투스가 %1$s 사용 중이지만 헤드폰은 %2$s을(를) 지원합니다</string>
 </resources>

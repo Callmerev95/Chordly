@@ -97,6 +97,7 @@ import com.chordly.playback.audio.bitperfect.BitPerfectRoutingSink
 import com.chordly.playback.audio.bitperfect.DacVolume
 import com.chordly.playback.audio.bitperfect.usb.UsbDirectDevices
 import com.chordly.playback.audio.bluetooth.BluetoothAudioTracker
+import com.chordly.playback.audio.bluetooth.BluetoothAutoPlayGate
 import com.chordly.playback.audio.bluetooth.BluetoothTelemetry
 import com.chordly.MainActivity
 import com.chordly.data.listentogether.ListenTogether
@@ -162,6 +163,7 @@ import com.chordly.playback.smart.VersionAudioAligner
 import com.chordly.playback.karaoke.KaraokeMasks
 import com.chordly.playback.karaoke.TrackMasks
 import com.chordly.ui.player.KaraokeStatus
+import com.chordly.ui.haptics.hapticsFor
 import com.chordly.widget.MediaWidget
 import com.chordly.widget.MediaWidgetSnapshot
 import com.chordly.wear.WearBridge
@@ -717,7 +719,57 @@ class PlaybackService : MediaLibraryService() {
 
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val bluetoothTracker by lazy { BluetoothAudioTracker(this) }
+    private val bluetoothAutoPlayGate = BluetoothAutoPlayGate()
+    private var manuallyPaused: Boolean = false
+    private var pendingManualPlayback: Boolean? = null
+    private var pendingManualTrackChangeAt: Long = 0L
+    private val playbackHaptics by lazy { hapticsFor(this) }
     private var currentAudioInputFormat: Format? = null
+
+    private fun isBluetoothAudioOutput(info: AudioDeviceInfo): Boolean =
+        info.isSink && AudioRouting.kindOf(info.type) == AudioRouting.Kind.BLUETOOTH
+
+    private fun bluetoothAutoPlayDevice(info: AudioDeviceInfo) = BluetoothAutoPlayGate.Device(
+        id = info.id,
+        isSink = info.isSink,
+        isBluetooth = AudioRouting.kindOf(info.type) == AudioRouting.Kind.BLUETOOTH,
+    )
+
+    private fun resumeAfterBluetoothAudioConnects(added: Array<out AudioDeviceInfo>) {
+        val exo = player
+        val party = ListenTogether.state.value
+        val decision = bluetoothAutoPlayGate.onAdded(
+            devices = added.map(::bluetoothAutoPlayDevice),
+            settingEnabled = AppSettings.autoPlayOnBluetoothConnection.value,
+            manuallyPaused = manuallyPaused,
+            controlsLocked = party.controlsLocked,
+            inParty = party.inParty,
+            hasCurrentItem = exo?.currentMediaItem != null,
+            isPlaying = exo?.isPlaying == true,
+            playbackEnded = exo?.playbackState == Player.STATE_ENDED,
+        )
+        if (decision == BluetoothAutoPlayGate.Decision.PLAY) exo?.play()
+    }
+
+    private fun markManualPlayback(playing: Boolean) {
+        manuallyPaused = !playing
+        pendingManualPlayback = playing
+    }
+
+    private fun markManualTrackChange() {
+        if (speakers.active) return
+        pendingManualTrackChangeAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun playManualHaptic(event: PlaybackHapticEvent, cause: PlaybackHapticCause) {
+        val haptic = PlaybackHapticsPolicy.hapticFor(
+            event = event,
+            cause = cause,
+            enabled = AppSettings.hapticFeedbackEnabled.value,
+        ) ?: return
+        playbackHaptics.playPlayback(haptic)
+    }
+
     private val outputDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
             queueUndoRouteRevision++
@@ -728,11 +780,13 @@ class PlaybackService : MediaLibraryService() {
             // picker for "go back to following the system", so a stuck choice
             // would be a picker that had quietly broken the obvious behaviour.
             AudioRouting.forget()
+            resumeAfterBluetoothAudioConnects(addedDevices)
             requestOutputReconfiguration()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
             queueUndoRouteRevision++
             invalidateQueueUndo()
+            bluetoothAutoPlayGate.onRemoved(removedDevices.map(::bluetoothAutoPlayDevice))
             // A chosen output that has been unplugged is no longer a choice.
             // Left set, its id matches nothing — and ids are reused, so it
             // would eventually match whatever device the framework hands that
@@ -1278,6 +1332,23 @@ class PlaybackService : MediaLibraryService() {
          * on the audio, which is what the media notification shows too.
          */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val expectedManual = pendingManualPlayback
+            if (expectedManual != null) pendingManualPlayback = null
+            val manual = expectedManual == playWhenReady &&
+                reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                reason != Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE &&
+                reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                val cause = when {
+                    manual -> PlaybackHapticCause.MANUAL
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> PlaybackHapticCause.REMOTE
+                    else -> PlaybackHapticCause.AUTO
+                }
+                playManualHaptic(
+                    if (playWhenReady) PlaybackHapticEvent.PLAY else PlaybackHapticEvent.PAUSE,
+                    cause,
+                )
+            }
             // Something started the phone's own player while a receiver is the
             // speaker — an internal path, since the session player's door
             // already sends a listener's play to the receiver. The phone goes
@@ -1334,6 +1405,21 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 swappingMediaId = null
                 return
+            }
+
+            val manualChangeAt = pendingManualTrackChangeAt
+            val manualWithinWindow = manualChangeAt != 0L &&
+                SystemClock.elapsedRealtime() - manualChangeAt < MANUAL_TRACK_CHANGE_WINDOW_MS
+            if (manualChangeAt != 0L && !manualWithinWindow) pendingManualTrackChangeAt = 0L
+            if (!isQueueUndoRestoring(exoPlayer) &&
+                manualWithinWindow &&
+                mediaItem != null &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+            ) {
+                pendingManualTrackChangeAt = 0L
+                playManualHaptic(PlaybackHapticEvent.TRACK_CHANGE, PlaybackHapticCause.MANUAL)
+            } else if (manualChangeAt != 0L && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                pendingManualTrackChangeAt = 0L
             }
 
             // A receiver, if it is the speaker, is put on whatever became
@@ -1723,12 +1809,19 @@ class PlaybackService : MediaLibraryService() {
 
         bluetoothTracker.start()
         scope.launch {
+            // The watch mirrors the phone's haptic switch through now-playing,
+            // so push a fresh snapshot as soon as it changes.
+            AppSettings.hapticFeedbackEnabled.drop(1).collect { publishWidgetState() }
+        }
+        scope.launch {
             // A codec change (LDAC 24-bit ↔ SBC) can flip float output on or off,
             // which needs a sink rebuild, not just a route refresh. Any other real
             // change — codec name, sample rate — still refreshes the route, so the
-            // readout follows it; only the update timestamp is ignored.
+            // readout follows it; only the update timestamp is ignored, and the
+            // list of codecs the headphones offer, which changes nothing that
+            // plays (the pipeline reads that from [LosslessOutput] instead).
             bluetoothTracker.telemetry
-                .map { it.copy(lastUpdatedMs = 0L) }
+                .map { it.copy(lastUpdatedMs = 0L, selectableCodecs = emptyList()) }
                 .distinctUntilChanged()
                 .collect { requestOutputReconfiguration() }
         }
@@ -2137,6 +2230,10 @@ class PlaybackService : MediaLibraryService() {
         // to be audible. Without it a crossfade would audibly change EQ halfway
         // through, and again at every handoff.
         sparePlayer.audioSessionId = exoPlayer.audioSessionId
+        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            ?.filter(::isBluetoothAudioOutput)
+            ?.map(::bluetoothAutoPlayDevice)
+            ?.let(bluetoothAutoPlayGate::seed)
         audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
         applyOutputRoute()
 
@@ -2294,6 +2391,8 @@ class PlaybackService : MediaLibraryService() {
             crossfade,
             onUserIntent = { invalidateQueueUndo(); partySync?.onLocalIntent() },
             onQueueUndoRouteChanged = { queueUndoRouteRevision++; invalidateQueueUndo() },
+            onManualPlaybackState = ::markManualPlayback,
+            onManualTrackChange = ::markManualTrackChange,
             deferPlayToParty = { partySync?.shouldDeferPlay() == true },
             lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
             cast = speakers,
@@ -9262,6 +9361,10 @@ class PlaybackService : MediaLibraryService() {
          * a listener's action from its own corrections. See [PartySync].
          */
         private val onUserIntent: () -> Unit,
+        /** Reports whether playback was just started (true) or paused (false) by the user. */
+        private val onManualPlaybackState: (Boolean) -> Unit = {},
+        /** Reports a user-requested track change before the player moves. */
+        private val onManualTrackChange: () -> Unit = {},
         /** Any queue route/output change retires a pending queue Undo — see [queueUndoFingerprint]. */
         private val onQueueUndoRouteChanged: () -> Unit,
         /** @see PartySync.shouldDeferPlay */
@@ -9598,6 +9701,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             onUserIntent()
+            onManualPlaybackState(true)
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
             // itself on the party's instant, and starts it anyway if the party
@@ -9613,6 +9717,7 @@ class PlaybackService : MediaLibraryService() {
         override fun pause() {
             if (lockedTransport(false)) return
             onUserIntent()
+            onManualPlaybackState(false)
             if (cast.active) {
                 cast.pause()
                 return
@@ -9626,6 +9731,7 @@ class PlaybackService : MediaLibraryService() {
         override fun stop() {
             if (locked()) { super.stop(); return }
             onUserIntent()
+            onManualPlaybackState(false)
             super.stop()
         }
 
@@ -9635,6 +9741,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             onUserIntent()
+            onManualPlaybackState(playWhenReady)
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
                 if (playWhenReady) cast.play() else cast.pause()
@@ -9691,6 +9798,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToPrevious() {
             if (refused()) return
             onUserIntent()
+            onManualTrackChange()
             if (cast.active) {
                 castPrevious()
                 return
@@ -9701,6 +9809,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToDefaultPosition() {
             if (refused()) return
             onUserIntent()
+            onManualTrackChange()
             if (cast.active) {
                 cast.seekTo(0L)
                 return
@@ -9711,6 +9820,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToDefaultPosition(mediaItemIndex: Int) {
             if (refused()) return
             onUserIntent()
+            if (mediaItemIndex != wrappedPlayer.currentMediaItemIndex) onManualTrackChange()
             super.seekToDefaultPosition(mediaItemIndex)
         }
 
@@ -9804,6 +9914,7 @@ class PlaybackService : MediaLibraryService() {
             onUserIntent()
             crossfade.onSkipRequested()
             if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
+            if (mediaItemIndex != wrappedPlayer.currentMediaItemIndex) onManualTrackChange()
             // The track already on the receiver: a position in it is the
             // receiver's to seek, not the paused phone's.
             if (cast.active && mediaItemIndex == wrappedPlayer.currentMediaItemIndex) {
@@ -9840,6 +9951,7 @@ class PlaybackService : MediaLibraryService() {
             if (refused()) return false
             if (index !in 0 until wrappedPlayer.currentMediaItemIndex) return false
             onUserIntent()
+            onManualTrackChange()
             crossfade.onSkipRequested()
             return QueueCoordinator.replayFromHistory(wrappedPlayer, index)
         }
@@ -9847,6 +9959,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToPreviousMediaItem() {
             if (refused()) return
             onUserIntent()
+            onManualTrackChange()
             crossfade.onSkipRequested()
             if (cast.active) {
                 castPrevious()
@@ -9858,6 +9971,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToNextMediaItem() {
             if (refused()) return
             onUserIntent()
+            onManualTrackChange()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNextMediaItem()
         }
@@ -9865,6 +9979,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToNext() {
             if (refused()) return
             onUserIntent()
+            onManualTrackChange()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNext()
         }
@@ -11865,16 +11980,17 @@ class PlaybackService : MediaLibraryService() {
 /**
  * The stock renderers, plus FFmpeg after the MediaCodec one.
  *
- * FFmpeg comes last so it only gets a track no platform decoder takes: Dolby
- * Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
+ * FFmpeg comes last so it only gets a track no platform decoder takes: AC-4
+ * and Dolby Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
  * then plays as its 5.1 bed, folded down to stereo — the object layer needs
  * Dolby's decoder, which is the only thing that can read it. Same sink as the
  * MediaCodec renderer, so the DSP chain and the precision path see no
  * difference between the two.
  *
- * ALAC and AC-4 go to FFmpeg on every device, because MediaCodec is never
- * offered them ([withoutUnreliablePlatformDecoders]); the platform AC-4 decoders proved
- * unreliable, much as the ALAC ones below did. Samsung ships no ALAC codec, which is where FFmpeg
+ * ALAC goes to FFmpeg on every device, because MediaCodec is never offered
+ * it ([withoutUnreliablePlatformDecoders]). AC-4 tries the platform decoder
+ * first, Dolby's where the phone has it, and falls to FFmpeg only where none
+ * claims it. Samsung ships no ALAC codec, which is where FFmpeg
  * was proved; Qualcomm vendor images ship `c2.qti.alac.sw.decoder`, which
  * released itself on its first input buffer (realme RMX3842, Android 16) and
  * misreports position on the tracks it does play. A codec that fails mid-
@@ -11912,29 +12028,26 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
 }
 
 /**
- * [selector] with no decoders for ALAC or AC-4, so `MediaCodecAudioRenderer`
- * reports them unsupported and the track selector hands them to FFmpeg —
- * unless this build's FFmpeg cannot decode one (an ABI it was not built for),
- * where a vendor codec is still better than none. Wraps rather than replaces,
- * so a subclass's own selector (the FLAC one) keeps working underneath.
+ * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
+ * it unsupported and the track selector hands it to FFmpeg — unless this
+ * build's FFmpeg cannot decode it (an ABI it was not built for), where a
+ * vendor codec is still better than none. Wraps rather than replaces, so a
+ * subclass's own selector (the FLAC one) keeps working underneath.
  *
- * AC-4 joins ALAC for the same reason: the platform decoders that claim it
- * misbehave mid-track, and a codec that fails mid-playback is never retried
- * on the next renderer.
+ * AC-4 is deliberately not excluded: it goes to Android's own AC-4 decoder
+ * for Dolby first, which is what renders its Atmos, and falls back to FFmpeg
+ * only when no platform decoder claims it.
  */
-private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
-    MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        val ffmpegFirst = when (mimeType) {
-            MimeTypes.AUDIO_ALAC -> ffmpegDecodesAlac
-            MimeTypes.AUDIO_AC4 -> ffmpegDecodesAc4
-            else -> false
-        }
-        if (ffmpegFirst) {
-            emptyList()
-        } else {
-            selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-        }
+internal fun withoutUnreliablePlatformDecoders(
+    selector: MediaCodecSelector,
+    ffmpegDecodesAlac: Boolean = FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC),
+) = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+    if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
+        emptyList()
+    } else {
+        selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
     }
+}
 
 /**
  * Asked once per process, and only when such a track is first looked at: the
@@ -11942,7 +12055,6 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * than on the main thread while a player is built.
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
-private val ffmpegDecodesAc4 by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4) }
 
 /**
  * Every lyric setting the service's lyrics depend on, emitting once per real
@@ -11976,6 +12088,7 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
 }
 
 private const val MOOD_PREFIX = "mood:"
+private const val MANUAL_TRACK_CHANGE_WINDOW_MS = 2_500L
 
 /**
  * [value] when it was cached for the account signed in now ([current]; null is signed out),
