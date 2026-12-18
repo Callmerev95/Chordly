@@ -3,8 +3,10 @@ package com.chordly
 import com.chordly.data.scrobbling.DeliveryResult
 import com.chordly.data.scrobbling.FlushReport
 import com.chordly.data.scrobbling.InMemoryScrobbleStorage
+import com.chordly.data.scrobbling.ResonanceManager
 import com.chordly.data.scrobbling.ScrobbleEntry
 import com.chordly.data.scrobbling.ScrobbleOutbox
+import com.chordly.data.scrobbling.ScrobbleRetry
 import com.chordly.data.scrobbling.ScrobbleRetryEngine
 import com.chordly.data.scrobbling.ScrobbleTransport
 import kotlinx.coroutines.async
@@ -128,5 +130,61 @@ class ScrobbleRetryTest {
 
         assertEquals(listOf("lastfm|11|fp"), attempted)
         assertFalse(outbox.isEmpty())
+    }
+
+    @Test
+    fun `resonance offline queue backs off then delivers once`() {
+        var now = 1_000L
+        val outbox = ScrobbleOutbox(InMemoryScrobbleStorage()) { now }
+        val listen = ScrobbleEntry.resonance(
+            fingerprint = ResonanceManager.accountFingerprint("https://resonance.env.pm", "user", "key"),
+            startMs = 1_700_000_000_000L,
+            endMs = 1_700_000_060_000L,
+            artist = "artist",
+            track = "track",
+            album = null,
+            durationMs = 60_000L,
+        )
+        assertTrue(outbox.enqueue(listen))
+        var sends = 0
+        var offline = true
+        val engine = ScrobbleRetryEngine(
+            outbox,
+            ScrobbleTransport {
+                sends++
+                if (offline) DeliveryResult.Transient("offline") else DeliveryResult.Delivered
+            },
+        ) { now }
+
+        val first = kotlinx.coroutines.runBlocking { engine.flush() }
+        assertEquals(1, first.transient)
+        assertEquals(1, outbox.entryCount())
+        assertTrue(outbox.due(now + 29_999).isEmpty())
+
+        now += 30_000
+        offline = false
+        val second = kotlinx.coroutines.runBlocking { engine.flush() }
+        assertEquals(1, second.delivered)
+        assertEquals(2, sends)
+        assertTrue(outbox.isEmpty())
+        assertTrue(outbox.isSettled(listen.id))
+    }
+
+    @Test
+    fun `resonance status classification separates permanent and transient failures`() {
+        assertEquals(DeliveryResult.Delivered, ScrobbleRetry.classifyResonance(200))
+        assertEquals(DeliveryResult.Delivered, ScrobbleRetry.classifyResonance(299))
+        listOf(400, 401, 403, 404, 422).forEach { code ->
+            assertTrue(
+                "HTTP $code should be permanent",
+                ScrobbleRetry.classifyResonance(code) is DeliveryResult.Permanent,
+            )
+        }
+        listOf(408, 429, 500, 503, ResonanceManager.HTTP_TRANSPORT_FAILURE).forEach { code ->
+            assertTrue(
+                "HTTP $code should be transient",
+                ScrobbleRetry.classifyResonance(code) is DeliveryResult.Transient,
+            )
+        }
     }
 }

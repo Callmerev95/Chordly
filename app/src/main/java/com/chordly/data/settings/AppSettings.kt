@@ -15,6 +15,7 @@ import com.chordly.data.innertube.StreamResolver
 import com.chordly.data.model.HomeLayout
 import com.chordly.data.lyrics.LyricsSource
 import com.chordly.data.sources.SourceKind
+import com.chordly.data.scrobbling.ResonanceManager
 import com.chordly.data.scrobbling.ScrobbleOutbox
 import com.chordly.data.scrobbling.ScrobbleProvider
 import com.chordly.data.scrobbling.ScrobbleRetry
@@ -848,6 +849,12 @@ object AppSettings {
     val listenBrainzEnabled = MutableStateFlow(false)
     val listenBrainzToken = MutableStateFlow("")
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
+    val resonanceEnabled = MutableStateFlow(false)
+    val resonanceServer = MutableStateFlow("")
+    val resonanceUsername = MutableStateFlow("")
+    val resonanceApiKey = MutableStateFlow("")
+    val resonancePrimaryArtistOnly = MutableStateFlow(false)
+    val resonanceThresholdPercent = MutableStateFlow(DEFAULT_RESONANCE_THRESHOLD_PERCENT)
     val spotifySpdcToken = MutableStateFlow("")
 
     // ── Discord Rich Presence ───────────────────────────────────────────
@@ -1234,6 +1241,14 @@ object AppSettings {
         listenBrainzEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_ENABLED, false)
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
+        resonanceEnabled.value = prefs.getBoolean(KEY_RESONANCE_ENABLED, false)
+        resonanceServer.value = prefs.getString(KEY_RESONANCE_SERVER, "").orEmpty()
+        resonanceUsername.value = prefs.getString(KEY_RESONANCE_USERNAME, "").orEmpty()
+        resonanceApiKey.value = secret(KEY_RESONANCE_API_KEY)
+        resonancePrimaryArtistOnly.value = prefs.getBoolean(KEY_RESONANCE_PRIMARY_ARTIST_ONLY, false)
+        resonanceThresholdPercent.value =
+            prefs.getInt(KEY_RESONANCE_THRESHOLD_PERCENT, DEFAULT_RESONANCE_THRESHOLD_PERCENT)
+                .coerceIn(MIN_RESONANCE_THRESHOLD_PERCENT, MAX_RESONANCE_THRESHOLD_PERCENT)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
@@ -2129,6 +2144,82 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, value).apply()
     }
 
+    fun setResonanceEnabled(value: Boolean) {
+        resonanceEnabled.value = value
+        prefs.edit().putBoolean(KEY_RESONANCE_ENABLED, value).apply()
+        if (value) kickPendingScrobbles()
+    }
+
+    fun setResonanceServer(value: String) {
+        val previousAccount = resonanceAccount()
+        val normalized = ResonanceManager.normalizeServer(value)
+        resonanceServer.value = normalized
+        prefs.edit().putString(KEY_RESONANCE_SERVER, normalized).apply()
+        reconcileResonanceAccount(previousAccount, resonanceAccount())
+    }
+
+    fun setResonanceUsername(value: String) {
+        val previousAccount = resonanceAccount()
+        val normalized = value.trim()
+        resonanceUsername.value = normalized
+        prefs.edit().putString(KEY_RESONANCE_USERNAME, normalized).apply()
+        reconcileResonanceAccount(previousAccount, resonanceAccount())
+    }
+
+    fun setResonanceApiKey(value: String) {
+        val previousAccount = resonanceAccount()
+        resonanceApiKey.value = value
+        putSecret(KEY_RESONANCE_API_KEY, value)
+        reconcileResonanceAccount(previousAccount, resonanceAccount())
+    }
+
+    fun setResonancePrimaryArtistOnly(value: Boolean) {
+        resonancePrimaryArtistOnly.value = value
+        prefs.edit().putBoolean(KEY_RESONANCE_PRIMARY_ARTIST_ONLY, value).apply()
+    }
+
+    fun setResonanceThresholdPercent(value: Int) {
+        val clamped = value.coerceIn(MIN_RESONANCE_THRESHOLD_PERCENT, MAX_RESONANCE_THRESHOLD_PERCENT)
+        resonanceThresholdPercent.value = clamped
+        prefs.edit().putInt(KEY_RESONANCE_THRESHOLD_PERCENT, clamped).apply()
+    }
+
+    fun clearResonance() {
+        resonanceEnabled.value = false
+        resonanceServer.value = ""
+        resonanceUsername.value = ""
+        resonanceApiKey.value = ""
+        prefs.edit()
+            .putBoolean(KEY_RESONANCE_ENABLED, false)
+            .putString(KEY_RESONANCE_SERVER, "")
+            .putString(KEY_RESONANCE_USERNAME, "")
+            .apply()
+        putSecret(KEY_RESONANCE_API_KEY, "")
+        if (ScrobbleOutbox.isInstalled()) {
+            ScrobbleOutbox.clearIfInstalled(ScrobbleProvider.RESONANCE)
+            ScrobbleRetry.outboxChanged()
+        }
+    }
+
+    private fun resonanceAccount(): String =
+        ResonanceManager.accountFingerprint(
+            resonanceServer.value,
+            resonanceUsername.value,
+            resonanceApiKey.value,
+        )
+
+    private fun reconcileResonanceAccount(previousAccount: String, nextAccount: String) {
+        if (!ScrobbleOutbox.isInstalled()) return
+        if (previousAccount != nextAccount) {
+            ScrobbleOutbox.clearIfInstalled(ScrobbleProvider.RESONANCE)
+            ScrobbleRetry.outboxChanged()
+            return
+        }
+        if (resonanceEnabled.value) kickPendingScrobbles()
+    }
+
+    internal fun isSecretSetting(key: String): Boolean = key in SECRETS
+
     /** Writes through to the encrypted store; pass "" to disconnect. */
     fun setDiscordToken(value: String) {
         discordToken.value = value
@@ -2459,6 +2550,7 @@ object AppSettings {
         KEY_LASTFM_API_KEY,
         KEY_LASTFM_SECRET,
         KEY_LISTENBRAINZ_TOKEN,
+        KEY_RESONANCE_API_KEY,
         KEY_SPOTIFY_SPDC_TOKEN,
     )
 
@@ -2481,6 +2573,10 @@ object AppSettings {
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
     )
+
+    const val DEFAULT_RESONANCE_THRESHOLD_PERCENT = 45
+    const val MIN_RESONANCE_THRESHOLD_PERCENT = 10
+    const val MAX_RESONANCE_THRESHOLD_PERCENT = 100
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
@@ -2634,6 +2730,12 @@ object AppSettings {
     private const val KEY_LISTENBRAINZ_ENABLED = "listenbrainz_enabled"
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
+    private const val KEY_RESONANCE_ENABLED = "resonance_enabled"
+    private const val KEY_RESONANCE_SERVER = "resonance_server"
+    private const val KEY_RESONANCE_USERNAME = "resonance_username"
+    private const val KEY_RESONANCE_API_KEY = "resonance_api_key"
+    private const val KEY_RESONANCE_PRIMARY_ARTIST_ONLY = "resonance_primary_artist_only"
+    private const val KEY_RESONANCE_THRESHOLD_PERCENT = "resonance_threshold_percent"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"

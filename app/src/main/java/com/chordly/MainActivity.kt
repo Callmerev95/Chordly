@@ -296,6 +296,7 @@ import com.chordly.data.sources.SourceKind
 import com.chordly.data.sources.SourceRegistry
 import com.chordly.ui.components.ChoiceAlert
 import com.chordly.ui.components.ListenBrainzTokenAlert
+import com.chordly.ui.components.ResonanceLoginDialog
 import com.chordly.ui.components.MiniPlayer
 import com.chordly.ui.components.QueueActionNotice
 import com.chordly.ui.components.QueueActionNoticeHost
@@ -715,6 +716,7 @@ private fun ChordlyApp(
     var showAccountSelector by remember { mutableStateOf(false) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
+    var showResonanceLogin by remember { mutableStateOf(false) }
     var showWebDavEditor by remember { mutableStateOf(false) }
     var showSmbEditor by remember { mutableStateOf(false) }
     // Discord Rich Presence: its own page under Account & integrations (a
@@ -3016,6 +3018,7 @@ private fun ChordlyApp(
         BackHandler(enabled = showUpdateDialog) { dismissUpdateDialog() }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
+        BackHandler(enabled = showResonanceLogin) { showResonanceLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
         BackHandler(enabled = editingSource != null) { editingSource = null }
         BackHandler(enabled = choosingSourceQuality != null) { choosingSourceQuality = null }
@@ -3242,6 +3245,7 @@ private fun ChordlyApp(
                                 onSignOut = { viewModel.signOut() },
                                 onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                 onOpenLastfmLogin = { showLastfmLogin = true },
+                                onOpenResonanceLogin = { showResonanceLogin = true },
                                 onOpenDiscord = { navigator.push(AppRoute.Discord) },
                                 onOpenSpotify = { navigator.push(AppRoute.Spotify) },
                                 contentPadding = listPadding,
@@ -5956,6 +5960,13 @@ private fun ChordlyApp(
                     showListenBrainzLogin = false
                 },
                 onDismiss = { showListenBrainzLogin = false },
+            )
+        }
+
+        if (showResonanceLogin) {
+            ResonanceLoginDialog(
+                hazeState = hazeState,
+                onClose = { showResonanceLogin = false },
             )
         }
 

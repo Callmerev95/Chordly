@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chordly.data.scrobbling.ResonanceManager
 import com.chordly.data.settings.AppSettings
 import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
@@ -103,6 +104,137 @@ fun ListenBrainzTokenAlert(
         AlertRule()
         AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onDismiss)
     }
+}
+
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+fun ResonanceLoginAlert(
+    hazeState: HazeState,
+    serverInput: String,
+    onServerInputChange: (String) -> Unit,
+    usernameInput: String,
+    onUsernameInputChange: (String) -> Unit,
+    apiKeyInput: String,
+    onApiKeyInputChange: (String) -> Unit,
+    error: String?,
+    loading: Boolean,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val canSave = !loading && serverInput.isNotBlank() && usernameInput.isNotBlank() && apiKeyInput.isNotBlank()
+    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.resonance_login),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = error ?: stringResource(R.string.resonance_login_description),
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            PillTextField(
+                value = serverInput,
+                onValueChange = onServerInputChange,
+                placeholder = stringResource(R.string.resonance_server_hint),
+                enabled = !loading,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            )
+            Spacer(Modifier.height(8.dp))
+            PillTextField(
+                value = usernameInput,
+                onValueChange = onUsernameInputChange,
+                placeholder = stringResource(R.string.username),
+                enabled = !loading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+            Spacer(Modifier.height(8.dp))
+            PillTextField(
+                value = apiKeyInput,
+                onValueChange = onApiKeyInputChange,
+                placeholder = stringResource(R.string.resonance_api_key),
+                enabled = !loading,
+                isPassword = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (canSave) onSave() }),
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = if (loading) stringResource(R.string.checking) else stringResource(R.string.save),
+            emphasised = true,
+            onClick = onSave,
+            enabled = canSave,
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+            enabled = !loading,
+        )
+    }
+}
+
+@Composable
+fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var serverInput by remember { mutableStateOf(AppSettings.resonanceServer.value) }
+    var usernameInput by remember { mutableStateOf(AppSettings.resonanceUsername.value) }
+    var apiKeyInput by remember { mutableStateOf(AppSettings.resonanceApiKey.value) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    ResonanceLoginAlert(
+        hazeState = hazeState,
+        serverInput = serverInput,
+        onServerInputChange = { serverInput = it },
+        usernameInput = usernameInput,
+        onUsernameInputChange = { usernameInput = it },
+        apiKeyInput = apiKeyInput,
+        onApiKeyInputChange = { apiKeyInput = it },
+        error = error,
+        loading = loading,
+        onSave = {
+            loading = true
+            error = null
+            scope.launch {
+                try {
+                    val server = serverInput.trim()
+                    val username = usernameInput.trim()
+                    val apiKey = apiKeyInput.trim()
+                    if (ResonanceManager.isPlainHttp(server)) {
+                        error = context.getString(R.string.resonance_https_required)
+                        return@launch
+                    }
+                    val ok = ResonanceManager.checkCredentials(server, username, apiKey)
+                    if (ok) {
+                        AppSettings.setResonanceServer(server)
+                        AppSettings.setResonanceUsername(username)
+                        AppSettings.setResonanceApiKey(apiKey)
+                        AppSettings.setResonanceEnabled(true)
+                        onClose()
+                    } else {
+                        error = context.getString(R.string.resonance_invalid)
+                    }
+                } catch (e: Exception) {
+                    error = e.message ?: context.getString(R.string.login_failed)
+                } finally {
+                    loading = false
+                }
+            }
+        },
+        onDismiss = { if (!loading) onClose() },
+    )
 }
 
 @OptIn(ExperimentalHazeMaterialsApi::class)

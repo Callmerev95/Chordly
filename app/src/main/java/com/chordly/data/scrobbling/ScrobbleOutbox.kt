@@ -13,6 +13,7 @@ import java.util.Locale
 internal enum class ScrobbleProvider {
     LASTFM,
     LISTENBRAINZ,
+    RESONANCE,
 }
 
 /**
@@ -80,6 +81,31 @@ internal data class ScrobbleEntry(
                 startMs = startMs,
                 endMs = endMs,
                 durationMs = durationMs,
+            )
+        }
+
+        fun resonance(
+            fingerprint: String,
+            startMs: Long,
+            endMs: Long,
+            artist: String,
+            track: String,
+            album: String?,
+            durationMs: Long?,
+        ): ScrobbleEntry {
+            val timestamp = (startMs / 1000L).takeIf { it >= MIN_LISTEN_TIMESTAMP }
+                ?: System.currentTimeMillis() / 1000L
+            return ScrobbleEntry(
+                id = buildId(ScrobbleProvider.RESONANCE, timestamp, fingerprint),
+                provider = ScrobbleProvider.RESONANCE,
+                fingerprint = fingerprint,
+                timestamp = timestamp,
+                artist = artist,
+                track = track,
+                album = album,
+                durationMs = durationMs,
+                startMs = startMs,
+                endMs = endMs,
             )
         }
 

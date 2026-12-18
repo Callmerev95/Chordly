@@ -13,6 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.chordly.data.DebugLog as Log
+import com.chordly.data.model.Song
 import com.chordly.data.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -140,6 +141,44 @@ object ScrobbleRetry {
         if (ScrobbleOutbox.shared.isEmpty()) cancelPeriodic(context) else kick()
     }
 
+    /**
+     * Queues one finished Resonance listen synchronously, then asks the retry
+     * engine to deliver it. The queue write must finish before a service scope
+     * can be cancelled.
+     */
+    internal fun submitResonance(
+        song: Song,
+        startMs: Long,
+        endMs: Long,
+        durationMs: Long?,
+        primaryArtistOnly: Boolean,
+    ): Boolean {
+        if (!AppSettings.scrobblingAvailable || !AppSettings.resonanceEnabled.value) return false
+        val queued = ResonanceManager.queueFinished(
+            server = AppSettings.resonanceServer.value,
+            username = AppSettings.resonanceUsername.value,
+            apiKey = AppSettings.resonanceApiKey.value,
+            song = song,
+            startMs = startMs,
+            endMs = endMs,
+            durationMsOverride = durationMs,
+            primaryArtistOnly = primaryArtistOnly,
+        )
+        if (queued) kick()
+        return queued
+    }
+
+    internal fun classifyResonance(code: Int): DeliveryResult =
+        when {
+            code in 200..299 -> DeliveryResult.Delivered
+            code == ResonanceManager.HTTP_TRANSPORT_FAILURE -> DeliveryResult.Transient("no response")
+            code == 429 -> DeliveryResult.Transient("rate limited")
+            code == 401 || code == 403 || code == 404 -> DeliveryResult.Permanent("credential rejected")
+            code == 408 || code in 500..599 -> DeliveryResult.Transient("HTTP $code")
+            code in 400..499 -> DeliveryResult.Permanent("HTTP $code")
+            else -> DeliveryResult.Transient("HTTP $code")
+        }
+
     internal suspend fun flush(): FlushReport {
         val report = engine?.flush() ?: return FlushReport()
         afterFlush()
@@ -234,6 +273,7 @@ private object LiveScrobbleTransport : ScrobbleTransport {
     override suspend fun send(entry: ScrobbleEntry): DeliveryResult = when (entry.provider) {
         ScrobbleProvider.LASTFM -> sendLastFm(entry)
         ScrobbleProvider.LISTENBRAINZ -> sendListenBrainz(entry)
+        ScrobbleProvider.RESONANCE -> sendResonance(entry)
     }
 
     private suspend fun sendLastFm(entry: ScrobbleEntry): DeliveryResult {
@@ -272,6 +312,33 @@ private object LiveScrobbleTransport : ScrobbleTransport {
             return DeliveryResult.Permanent("ListenBrainz account changed")
         }
         return ListenBrainzManager.deliverFinished(token, entry)
+    }
+
+    private suspend fun sendResonance(entry: ScrobbleEntry): DeliveryResult {
+        if (!AppSettings.scrobblingAvailable || !AppSettings.resonanceEnabled.value) {
+            return DeliveryResult.Transient("Resonance is disabled")
+        }
+        val server = AppSettings.resonanceServer.value
+        val username = AppSettings.resonanceUsername.value
+        val apiKey = AppSettings.resonanceApiKey.value
+        if (!ResonanceManager.isConfigured(server, username, apiKey)) {
+            return DeliveryResult.Permanent("Resonance is not configured")
+        }
+        if (ResonanceManager.accountFingerprint(server, username, apiKey) != entry.fingerprint) {
+            return DeliveryResult.Permanent("Resonance account changed")
+        }
+        val durationMs = entry.durationMs ?: entry.durationSeconds?.times(1000L) ?: 0L
+        val code = ResonanceManager.submitListen(
+            server = server,
+            username = username,
+            apiKey = apiKey,
+            artist = entry.artist,
+            track = entry.track,
+            album = entry.album,
+            durationMs = durationMs,
+            listenedAtSeconds = entry.timestamp,
+        )
+        return ScrobbleRetry.classifyResonance(code)
     }
 
     private fun classifyLastFm(failure: Throwable): DeliveryResult {
