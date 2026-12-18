@@ -36,6 +36,18 @@ class CarArtworkProviderTest {
     }
 
     @Test
+    fun aRegisteredQrReadsBackAsAPngBitmap() {
+        val key = CarArtwork.register(
+            CarArtwork.QR_PREFIX + "https://chordly-party.thevibehosting.com/invite/ABC123",
+        )!!
+        val bytes = context.contentResolver.openInputStream(uriFor(key))!!.use { it.readBytes() }
+        assertTrue("expected a PNG QR", bytes.size > 8 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte())
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertNotNull("the QR did not decode", decoded)
+        assertEquals("a QR reaches the car square", decoded.width, decoded.height)
+    }
+
+    @Test
     fun aKeyThisProcessNeverHandedOutIsRefused() {
         val refused = runCatching { context.contentResolver.openInputStream(uriFor("not-a-key"))!!.use { it.read() } }
         assertTrue("got ${refused.exceptionOrNull()}", refused.exceptionOrNull() is FileNotFoundException)

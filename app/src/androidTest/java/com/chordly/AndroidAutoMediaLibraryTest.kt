@@ -6,8 +6,11 @@ import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chordly.data.listentogether.ListenTogether
+import com.chordly.data.listentogether.PartyMember
 import com.chordly.playback.PlaybackService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -51,12 +54,25 @@ class AndroidAutoMediaLibraryTest {
 
     @After
     fun tearDown() {
+        setPartyState(ListenTogether.State())
         if (::mediaBrowser.isInitialized) {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 mediaBrowser.release()
             }
         }
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setPartyState(state: ListenTogether.State) {
+        val field = ListenTogether::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(ListenTogether) as MutableStateFlow<ListenTogether.State>).value = state
+    }
+
+    private suspend fun children(id: String, page: Int = 0, pageSize: Int = 20) =
+        withContext(Dispatchers.Main) {
+            mediaBrowser.getChildren(id, page, pageSize, null).get(10, TimeUnit.SECONDS)
+        }.value.orEmpty()
 
     @Test
     fun testGetLibraryRoot() = runBlocking {
@@ -105,7 +121,62 @@ class AndroidAutoMediaLibraryTest {
         val library = withContext(Dispatchers.Main) {
             mediaBrowser.getChildren("more", 0, 20, null).get(10, TimeUnit.SECONDS)
         }.value!!
-        assertEquals(listOf("playlists", "explore", "downloads", "local_music"), library.map { it.mediaId })
+        // "party" leads the list only while a Listen Together party is on.
+        assertEquals(listOf("playlists", "explore", "downloads", "local_music"), library.map { it.mediaId }.filterNot { it == "party" })
+    }
+
+    @Test
+    fun testPartyFolderAndChildren() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val host = PartyMember(memberId = "host", displayName = "Host", isHost = true, connected = true)
+        val me = PartyMember(memberId = "me", displayName = "Me", connected = true)
+        val away = PartyMember(memberId = "away", displayName = "Away", connected = false)
+        setPartyState(
+            ListenTogether.State(
+                code = "ABC123",
+                you = me,
+                members = listOf(host, me, away),
+                maxMembers = 5,
+                connection = ListenTogether.Connection.LIVE,
+            ),
+        )
+
+        val library = children("more")
+        val partyFolder = library.first { it.mediaId == "party" }
+        assertEquals(context.getString(R.string.listen_together_listening, 3, 5), partyFolder.mediaMetadata.subtitle)
+
+        val party = children("party")
+        val invite = party.first()
+        assertEquals("party_listeners", invite.mediaId)
+        assertEquals(context.getString(R.string.listen_together_scan_qr), invite.mediaMetadata.title)
+        assertEquals("ABC123", invite.mediaMetadata.subtitle)
+        assertTrue("invite artwork must use the car provider", invite.mediaMetadata.artworkUri.toString().contains(".carart/"))
+
+        val listeners = party.drop(1)
+        assertEquals(listOf("msg:party_member|host", "msg:party_member|me", "msg:party_member|away"), listeners.map { it.mediaId })
+        assertEquals(context.getString(R.string.listen_together_host), listeners[0].mediaMetadata.subtitle)
+        assertEquals(context.getString(R.string.listen_together_you), listeners[1].mediaMetadata.subtitle)
+        assertEquals(context.getString(R.string.listen_together_away), listeners[2].mediaMetadata.subtitle)
+
+        val listenerChildren = children("party_listeners")
+        assertEquals(3, listenerChildren.size)
+
+        setPartyState(ListenTogether.State(code = "ABC123", you = me, members = listOf(host, me), connection = ListenTogether.Connection.CONNECTING))
+        assertEquals(
+            context.getString(R.string.listen_together_reconnecting),
+            children("more").first { it.mediaId == "party" }.mediaMetadata.subtitle,
+        )
+    }
+
+    @Test
+    fun testEndedPartyRows() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        setPartyState(ListenTogether.State(code = "ABC123", connection = ListenTogether.Connection.LIVE))
+        setPartyState(ListenTogether.State())
+
+        assertTrue(children("more").none { it.mediaId == "party" })
+        assertEquals(context.getString(R.string.auto_party_ended), children("party").single().mediaMetadata.title)
+        assertEquals(context.getString(R.string.auto_party_ended), children("party_listeners").single().mediaMetadata.title)
     }
 
     @Test

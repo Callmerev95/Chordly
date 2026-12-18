@@ -235,6 +235,9 @@ const val ACTION_TOGGLE_SHUFFLE = "com.chordly.action.TOGGLE_SHUFFLE"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.chordly.action.START_STATION"
+/** The car's Listen Together controls: start a party here, or leave the one this phone is in. */
+const val ACTION_PARTY_START = "com.chordly.action.PARTY_START"
+const val ACTION_PARTY_LEAVE = "com.chordly.action.PARTY_LEAVE"
 const val ACTION_REVERT_TO_ORIGINAL = "com.chordly.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.chordly.action.SWAP_TO_VERSION"
 
@@ -513,6 +516,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** A play request that found nothing to play, e.g. a voice search with no match. */
     private class NothingToPlayException : IllegalStateException("Nothing to play")
+
+    /** A locked party listener asked for something only the host can do. */
+    private class PartyLockedException : IllegalStateException("Party controls are locked")
 
     /** "Play music" answered by playing the queue already loaded; nothing to replace. */
     private class PlayedInPlaceException : IllegalStateException("Already queued; playing in place")
@@ -1037,6 +1043,8 @@ class PlaybackService : MediaLibraryService() {
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
+    private val partyStartCommand = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
+    private val partyLeaveCommand = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
@@ -2174,12 +2182,30 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         scope.launch {
+            ListenTogether.state
+                .map { s ->
+                    listOf(s.code, s.maxMembers, s.connection == ListenTogether.Connection.LIVE) +
+                        s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) }
+                }
+                .distinctUntilChanged()
+                .collect {
+                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
+                }
+        }
+        scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
                 .map { it.inParty }
                 .distinctUntilChanged()
                 .collect { inParty ->
                     if (wasInParty && !inParty) rebuildBoundedContextAfterParty()
+                    // A party ended elsewhere must not leave Leave armed for the next one.
+                    partyLeaveArmedUntil = 0L
+                    // The car's Radio and Revert come and go with the party.
+                    refreshCustomLayouts()
+                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
                     wasInParty = inParty
                 }
         }
@@ -2263,6 +2289,7 @@ class PlaybackService : MediaLibraryService() {
             lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
             cast = speakers,
             onShuffleRequest = ::toggleShuffleFromSession,
+            onLockedRefusal = ::reportPartyLocked,
         ) { lastPublishedSubtitle }
         activeSessionPlayer = wrapper
         return wrapper
@@ -2502,11 +2529,22 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Adds Radio for Android Auto. Revert to original stays on the phone:
+     * Adds Radio and the party for Android Auto. Revert to original stays on the phone:
      * on a wide screen every button shows as an unlabelled icon, and a bare ↻ reads as
      * repeat to a driver.
      */
     private fun carButtons(): List<CommandButton> {
+        // In a party the queue is shared: Radio acts on this player alone,
+        // behind PartySync's back, so it's left out there.
+        if (ListenTogether.state.value.inParty) {
+            val armed = SystemClock.elapsedRealtime() < partyLeaveArmedUntil
+            return notificationButtons(forCar = true) + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
+                .setSessionCommand(partyLeaveCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(if (armed) R.string.auto_party_leave_confirm else R.string.listen_together_leave))
+                .build()
+        }
         val current = player?.currentMediaItem?.toSong()
         val station = current
             ?.takeIf { it.canStartStation() }
@@ -2517,7 +2555,19 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.start_radio))
                     .build()
             }
-        return notificationButtons(forCar = true) + listOfNotNull(station)
+        // In the car: start a party from Now Playing, then passengers
+        // scan its QR under Library > Listen together. Signed in only, as parties are.
+        val party = if (!ListenTogether.hasServer || !ListenTogether.canJoin()) null else {
+            // A sleeping party server can take a while to answer; the button shows it's on it.
+            val creating = partyStartJob?.isActive == true
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (creating) R.drawable.ic_auto_party_creating else R.drawable.ic_auto_party_start)
+                .setSessionCommand(partyStartCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
+                .build()
+        }
+        return notificationButtons(forCar = true) + listOfNotNull(station, party)
     }
 
     /**
@@ -2596,6 +2646,8 @@ class PlaybackService : MediaLibraryService() {
      * does not restart the song or lose the current position.
      */
     private fun startStationFromSession() {
+        // A party's queue is PartySync's; a station here would only drift from it.
+        if (ListenTogether.state.value.inParty) return
         val originalPlayer = player ?: return
         val currentItem = originalPlayer.currentMediaItem ?: return
         val seed = currentItem.toSong().takeIf { it.canStartStation() } ?: return
@@ -3642,6 +3694,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun toggleShuffleFromSession() {
+        if (ListenTogether.state.value.controlsLocked) {
+            reportPartyLocked()
+            return
+        }
         val window = boundedContextWindow
         if (window != null && !ListenTogether.state.value.inParty) {
             val target = !(boundedEditState.desiredShuffle ?: window.isShuffleEnabled)
@@ -4042,6 +4098,12 @@ class PlaybackService : MediaLibraryService() {
 
     private fun toggleAutoplayFromNotification() {
         val party = ListenTogether.state.value
+        // A locked guest's toggle would flip their own saved AutoPlay and then be refused
+        // by the server; refuse it here, with the host-only notice, before either.
+        if (party.controlsLocked) {
+            reportPartyLocked()
+            return
+        }
         val enabled = if (party.inParty) !party.playback.autoplayEnabled else !AppSettings.autoplay.value
         AppSettings.setAutoplay(enabled)
         if (party.inParty) {
@@ -9085,6 +9147,8 @@ class PlaybackService : MediaLibraryService() {
         private val cast: RemoteSpeaker,
         /** Flips the app's own shuffle — the queue edit in [QueueShuffle]. */
         private val onShuffleRequest: () -> Unit,
+        /** A locked listener's action was refused here; tell them why. */
+        private val onLockedRefusal: () -> Unit,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -9392,11 +9456,22 @@ class PlaybackService : MediaLibraryService() {
          */
         private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
+        /** [locked], for an action being refused: the surface that asked hears why. */
+        private fun refused(): Boolean = locked().also { if (it) onLockedRefusal() }
+
+        /** A locked play while the host has paused does nothing here; say so, as the phone does. */
+        private fun explainLockedPlay() {
+            if (locked() && !ListenTogether.state.value.playback.isPlaying) onLockedRefusal()
+        }
+
         override fun play() {
             // Locked, this plays only here — the party carries on untouched and
             // this device rejoins it wherever it has got to. See
             // [PartySync.onLockedTransport], which owns that catch-up.
-            if (lockedTransport(true)) return
+            if (lockedTransport(true)) {
+                explainLockedPlay()
+                return
+            }
             onUserIntent()
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
@@ -9430,7 +9505,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun setPlayWhenReady(playWhenReady: Boolean) {
-            if (lockedTransport(playWhenReady)) return
+            if (lockedTransport(playWhenReady)) {
+                if (playWhenReady) explainLockedPlay()
+                return
+            }
             onUserIntent()
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
@@ -9456,7 +9534,7 @@ class PlaybackService : MediaLibraryService() {
         // host puts it, and a local seek would only be dragged back by the next
         // reconcile anyway.
         override fun seekTo(positionMs: Long) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(positionMs)
@@ -9466,7 +9544,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekBack() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs - seekBackIncrement)
@@ -9476,7 +9554,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekForward() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs + seekForwardIncrement)
@@ -9486,7 +9564,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToPrevious() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             if (cast.active) {
                 castPrevious()
@@ -9496,7 +9574,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToDefaultPosition() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(0L)
@@ -9506,13 +9584,13 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToDefaultPosition(mediaItemIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.seekToDefaultPosition(mediaItemIndex)
         }
 
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.setMediaItems(mediaItems, resetPosition)
         }
@@ -9522,7 +9600,7 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.setMediaItems(mediaItems, startIndex, startPositionMs)
         }
@@ -9535,37 +9613,37 @@ class PlaybackService : MediaLibraryService() {
         // All refused while locked: the queue is what plays next, so a listener
         // who can reorder it is still choosing the music.
         override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.addMediaItems(index, mediaItems)
         }
 
         override fun addMediaItems(mediaItems: List<MediaItem>) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.addMediaItems(mediaItems)
         }
 
         override fun removeMediaItem(index: Int) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.removeMediaItem(index)
         }
 
         override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.removeMediaItems(fromIndex, toIndex)
         }
 
         override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.moveMediaItem(currentIndex, newIndex)
         }
 
         override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.moveMediaItems(fromIndex, toIndex, newIndex)
         }
@@ -9575,13 +9653,13 @@ class PlaybackService : MediaLibraryService() {
             toIndex: Int,
             mediaItems: List<MediaItem>,
         ) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.replaceMediaItems(fromIndex, toIndex, mediaItems)
         }
 
         override fun clearMediaItems() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             super.clearMediaItems()
         }
@@ -9597,7 +9675,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
@@ -9634,7 +9712,7 @@ class PlaybackService : MediaLibraryService() {
          * an earlier index a plain backward seek.
          */
         fun replayFromHistory(index: Int): Boolean {
-            if (locked()) return false
+            if (refused()) return false
             if (index !in 0 until wrappedPlayer.currentMediaItemIndex) return false
             onUserIntent()
             crossfade.onSkipRequested()
@@ -9642,7 +9720,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToPreviousMediaItem() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             if (cast.active) {
@@ -9653,14 +9731,14 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToNextMediaItem() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNextMediaItem()
         }
 
         override fun seekToNext() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNext()
@@ -9712,6 +9790,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(autoplayCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
+                .add(partyStartCommand)
+                .add(partyLeaveCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
                 .add(beginRadioQueueCommand)
@@ -9784,6 +9864,8 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
+                ACTION_PARTY_START -> startPartyFromCar()
+                ACTION_PARTY_LEAVE -> leavePartyFromCar()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
@@ -9888,7 +9970,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID ||
+            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID || parentId == MEDIA_PARTY_ID ||
                 parseMoodMediaId(parentId) != null
             val items: List<MediaItem> = when (parentId) {
                 // Four, because Android Auto draws the root as tabs and drops
@@ -9901,6 +9983,8 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_MORE_ID, getString(R.string.library), mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
                 )
                 MEDIA_MORE_ID -> listOfNotNull(
+                    // Only while a party is on, and first: its QR to scan and who's listening.
+                    partyFolderItem(),
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, isGrid = true),
                     // YouTube's moods & genres (#1059), under the phone's name for them.
                     createFolderItem(MEDIA_EXPLORE_ID, getString(R.string.explore), mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
@@ -9921,6 +10005,9 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                 }
+                MEDIA_PARTY_ID -> partyItems()
+                MEDIA_PARTY_LISTENERS_ID -> if (ListenTogether.state.value.inParty) partyListeners()
+                    else listOf(createInfoItem("msg:party_ended", getString(R.string.auto_party_ended)))
                 // System UI's resume card: one playable item, what was last playing.
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
@@ -10204,6 +10291,8 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
                 "msg:login_required" -> createLoginPromptItem()
                 MEDIA_RESUME_ID -> resumeItem() ?: unavailableItem(mediaId)
+                MEDIA_PARTY_ID -> partyFolderItem() ?: unavailableItem(mediaId)
+                MEDIA_PARTY_LISTENERS_ID -> partyInviteTile() ?: unavailableItem(mediaId)
                 else -> {
                     if (mediaId.startsWith("msg:")) {
                         createInfoItem(
@@ -10364,6 +10453,10 @@ class PlaybackService : MediaLibraryService() {
                 throw e
             } catch (e: Exception) {
                 // A failed request keeps the queue as it was; without this the car just did nothing.
+                if (e is PartyLockedException) {
+                    reportPartyLocked()
+                    throw e
+                }
                 reportCarError(
                     getString(
                         when (e) {
@@ -10416,6 +10509,12 @@ class PlaybackService : MediaLibraryService() {
                 if (restarted != null) return restarted
                 return onPlaybackResumption(mediaSession, controller, isForPlayback = true).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
+            }
+            // A party guest whose host locked the controls can't replace the queue. Refused
+            // here, before any path below prepares a context or clears the one the guest
+            // returns to after the party; the wrapped player would only drop it silently.
+            if (controller.packageName != packageName && ListenTogether.state.value.controlsLocked) {
+                throw PartyLockedException()
             }
             val shuffleAll = selected?.mediaId?.startsWith(AUTO_SHUFFLE_PREFIX) == true
             if (selected?.mediaId?.startsWith("auto-browse:") == true || shuffleAll) {
@@ -10949,6 +11048,7 @@ class PlaybackService : MediaLibraryService() {
             MEDIA_EXPLORE_ID -> R.drawable.ic_auto_row_explore
             MEDIA_DOWNLOADS_ID -> R.drawable.ic_auto_row_downloads
             MEDIA_LOCAL_MUSIC_ID -> R.drawable.ic_auto_row_on_device
+            MEDIA_PARTY_ID -> R.drawable.ic_auto_row_party
             else -> null
         }
         return MediaItem.Builder()
@@ -11032,6 +11132,117 @@ class PlaybackService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(result.mediaItems, result.startIndex, 0L)
     }
 
+    /**
+     * The party folder: first a large tile with the invite QR, so a passenger
+     * can scan it off the car screen and join from their own phone; then who's listening.
+     */
+    private fun partyItems(): List<MediaItem> =
+        if (!ListenTogether.state.value.inParty) listOf(createInfoItem("msg:party_ended", getString(R.string.auto_party_ended)))
+        else listOfNotNull(partyInviteTile()) + partyListeners()
+
+    /** Library's party row, with how many are listening; null when there's no party. */
+    private fun partyFolderItem(): MediaItem? {
+        val state = ListenTogether.state.value
+        if (!state.inParty) return null
+        val listening = if (state.connection != ListenTogether.Connection.LIVE) {
+            getString(R.string.listen_together_reconnecting)
+        } else {
+            getString(R.string.listen_together_listening, state.members.size, state.maxMembers)
+        }
+        return createFolderItem(
+            MEDIA_PARTY_ID,
+            getString(R.string.listen_together),
+            subtitle = listening,
+            mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+            isGrid = true,
+        )
+    }
+
+    private fun partyInviteTile(): MediaItem? {
+        val code = ListenTogether.state.value.code ?: return null
+        return MediaItem.Builder()
+            .setMediaId(MEDIA_PARTY_LISTENERS_ID)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    // Short enough not to be cut off under a grid tile.
+                    .setTitle(getString(R.string.listen_together_scan_qr))
+                    .setSubtitle(code)
+                    .setArtworkUri(Uri.parse(CarArtwork.QR_PREFIX + ListenTogether.inviteLink(code)))
+                    // Browsable so the car draws it as a grid tile, big enough to scan; it opens the listeners.
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    .setExtras(buildContentStyleBundle(CONTENT_STYLE_LIST_ITEM_HINT_VALUE, CONTENT_STYLE_LIST_ITEM_HINT_VALUE))
+                    .build(),
+            )
+            .build()
+    }
+
+    /** Who's in the party: Host, You and Away as the phone's member list shows them. */
+    private fun partyListeners(): List<MediaItem> {
+        val state = ListenTogether.state.value
+        if (!state.inParty) return emptyList()
+        return state.members.map { member ->
+            val tags = listOfNotNull(
+                getString(R.string.listen_together_host).takeIf { member.isHost },
+                getString(R.string.listen_together_you).takeIf { member.memberId == state.you?.memberId },
+                getString(R.string.listen_together_away).takeIf { !member.connected },
+            )
+            val row = createInfoItem("msg:party_member|${member.memberId}", member.displayName, tags.joinToString(" · ").ifEmpty { null })
+            row.buildUpon()
+                .setMediaMetadata(row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).build())
+                .build()
+        }
+    }
+
+    /** Now Playing's "Create a party": the same party the phone's Listen together starts. */
+    private fun startPartyFromCar() {
+        if (ListenTogether.state.value.inParty || partyStartJob?.isActive == true) return
+        if (!ListenTogether.canJoin()) {
+            promptSignIn()
+            return
+        }
+        partyStartJob = scope.launch {
+            try {
+                ListenTogether.createParty().onFailure { e ->
+                    if ((e as? ListenTogether.PartyException)?.code == "not_signed_in") promptSignIn()
+                    else reportCarError(getString(R.string.auto_unavailable_title))
+                }
+            } finally {
+                partyStartJob = null
+                refreshCustomLayouts()
+            }
+        }
+        refreshCustomLayouts()
+    }
+
+    private var partyStartJob: Job? = null
+
+    /**
+     * Leaving takes two taps a few seconds apart: the car has no way back in (no join,
+     * and the QR goes with the party), and the button sits beside Like and Shuffle.
+     */
+    private fun leavePartyFromCar() {
+        if (!ListenTogether.state.value.inParty) return
+        val now = SystemClock.elapsedRealtime()
+        if (now < partyLeaveArmedUntil) {
+            partyLeaveArmedUntil = 0L
+            refreshCustomLayouts()
+            scope.launch { ListenTogether.leaveParty() }
+            return
+        }
+        partyLeaveArmedUntil = now + PARTY_LEAVE_CONFIRM_MS
+        refreshCustomLayouts()
+        // The icon swap alone is easy to miss at a glance; the car says it in words too.
+        reportCarError(getString(R.string.auto_party_leave_confirm))
+        scope.launch {
+            delay(PARTY_LEAVE_CONFIRM_MS)
+            refreshCustomLayouts()
+        }
+    }
+
+    private var partyLeaveArmedUntil = 0L
+
     private fun resumeItem(): MediaItem? = LastPlayed.load()?.let {
         it.songs[it.index].toMediaItem().buildUpon().setMediaId(MEDIA_RESUME_ID).build()
     }
@@ -11053,6 +11264,19 @@ class PlaybackService : MediaLibraryService() {
     }
 
     @Volatile private var lastSignInPromptAt = Long.MIN_VALUE / 2
+
+    /**
+     * "Only the host can control the music": what the phone says, for a refusal at the
+     * session's door. At most every few seconds: a held skip or a scrub refuses many times.
+     */
+    private fun reportPartyLocked() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPartyLockedReportAt < PARTY_LOCKED_REPORT_INTERVAL_MS) return
+        lastPartyLockedReportAt = now
+        reportCarError(getString(R.string.listen_together_host_only_notice))
+    }
+
+    private var lastPartyLockedReportAt = Long.MIN_VALUE / 2
 
     /** A non-fatal error the car shows the driver; it reads errors off the platform session. */
     private fun reportCarError(message: String, code: Int = SessionError.ERROR_UNKNOWN, extras: Bundle = Bundle.EMPTY) {
@@ -11106,7 +11330,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun List<MediaItem>.withInlineCovers(): List<MediaItem> = coroutineScope {
         mapIndexed { index, item ->
             val url = item.mediaMetadata.artworkUri?.toString()?.takeIf {
-                index < INLINE_COVERS && CarArtwork.register(it) != null
+                index < INLINE_COVERS && !it.startsWith(CarArtwork.QR_PREFIX) && CarArtwork.register(it) != null
             }
             async {
                 val bytes = url?.let {
@@ -11156,6 +11380,10 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
         const val MEDIA_RESUME_ID = "resume"
+        const val MEDIA_PARTY_ID = "party"
+        const val MEDIA_PARTY_LISTENERS_ID = "party_listeners"
+        const val PARTY_LEAVE_CONFIRM_MS = 4_000L
+        const val PARTY_LOCKED_REPORT_INTERVAL_MS = 5_000L
         /** A song list's Shuffle row: this prefix and the list's browse-context token. */
         const val AUTO_SHUFFLE_PREFIX = "auto-shuffle:"
         /** Rows per page that carry their cover inline; a car's first screens, not a whole library. */

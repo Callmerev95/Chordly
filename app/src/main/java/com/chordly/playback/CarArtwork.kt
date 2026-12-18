@@ -36,6 +36,9 @@ import java.util.concurrent.ConcurrentHashMap
 object CarArtwork {
     const val MAX_SIZE_PX = 1_024
 
+    /** `qr:<text>`: a QR code of the text, drawn by the provider (the party's invite on the car screen). */
+    const val QR_PREFIX = "qr:"
+
     /** The size covers are fetched at: the player's own size, or the car's hint when that is larger. */
     @Volatile var sizePx: Int = NOTIFICATION_ART_PX
 
@@ -69,7 +72,7 @@ object CarArtwork {
     fun register(url: String): String? {
         val readable = url.startsWith("android.resource://") || url.contains(".carart/")
         if (readable || !(url.startsWith("http://") || url.startsWith("https://") ||
-                url.startsWith("file://") || url.startsWith("content://"))
+                url.startsWith("file://") || url.startsWith("content://") || url.startsWith(QR_PREFIX))
         ) return null
         return base64.encodeToString(url.toByteArray()) + "." + signature(url)
     }
@@ -193,6 +196,10 @@ class CarArtworkProvider : ContentProvider() {
         val context = context ?: throw FileNotFoundException(uri.toString())
         val key = uri.lastPathSegment
         val url = key?.let(CarArtwork::lookup) ?: throw FileNotFoundException(uri.toString())
+        if (url.startsWith(CarArtwork.QR_PREFIX)) {
+            // PNG, not JPEG: compression artefacts on module edges cost scans.
+            return writeOnce(context, qrBitmap(url.removePrefix(CarArtwork.QR_PREFIX), NOTIFICATION_ART_PX).encoded(Bitmap.CompressFormat.PNG))
+        }
         // A pipe, handed back at once and filled when the cover is ready: the head unit asks for
         // each cover about 15 times at once, and waiting out a slow fetch here held a binder
         // thread per request, enough to hold back the car's play and skip behind them.
@@ -208,6 +215,40 @@ class CarArtworkProvider : ContentProvider() {
             }
         }
         return read
+    }
+
+    private fun Bitmap.encoded(format: Bitmap.CompressFormat): ByteArray =
+        ByteArrayOutputStream().also { compress(format, 90, it) }.toByteArray()
+
+    /** Unlinked once opened: the descriptor stays readable and nothing piles up on disk. */
+    private fun writeOnce(context: android.content.Context, bytes: ByteArray): ParcelFileDescriptor {
+        val file = File.createTempFile("carart", null, context.cacheDir)
+        try {
+            file.writeBytes(bytes)
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Black modules on white with a two-module quiet zone, scaled to whole pixels per module. */
+    private fun qrBitmap(text: String, sizePx: Int): Bitmap {
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+            text,
+            com.google.zxing.BarcodeFormat.QR_CODE,
+            0,
+            0,
+            mapOf(
+                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
+                com.google.zxing.EncodeHintType.MARGIN to 2,
+            ),
+        )
+        val scale = (sizePx / matrix.width).coerceAtLeast(1)
+        val size = matrix.width * scale
+        val pixels = IntArray(size * size) { i ->
+            if (matrix.get((i % size) / scale, (i / size) / scale)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }
 
     override fun getType(uri: Uri) = "image/*"

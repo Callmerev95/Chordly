@@ -33,6 +33,12 @@ class CarArtworkTest {
     }
 
     @Test
+    fun `the party invite QR is served like a cover`() {
+        val qr = CarArtwork.QR_PREFIX + "https://chordly-party.thevibehosting.com/invite/ABC123"
+        assertEquals(qr, CarArtwork.lookup(CarArtwork.register(qr)!!))
+    }
+
+    @Test
     fun `artwork the car can already open passes through`() {
         assertNull(CarArtwork.register("android.resource://com.callmerev.chordly/2131230900"))
         assertNull(CarArtwork.register("content://com.callmerev.chordly.carart/abc"))
