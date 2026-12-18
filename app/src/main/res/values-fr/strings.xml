@@ -1104,7 +1104,7 @@
 
     <string name="auto_empty_liked_title">Aucune chanson aimée</string>
 
-    <string name="auto_empty_liked_subtitle">Appuyez sur le cœur d\'une chanson pour l\'enregistrer ici</string>
+    <string name="auto_empty_liked_subtitle">Les chansons que vous aimez apparaîtront ici</string>
 
     <string name="auto_empty_offline_title">Aucune chanson hors ligne</string>
 
@@ -1655,4 +1655,6 @@
     <string name="portrait_cover_art">Pochette 4:3</string>
     <string name="keep_screen_on">Garder l\'écran allumé</string>
     <string name="keep_screen_on_subtitle">Garde l\'écran allumé tant que la lecture en cours est ouverte ; la mise en veille de l\'appareil reste inchangée</string>
+    <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
+    <string name="auto_local_permission_subtitle">Ouvrez Chordly sur votre téléphone pour l’autoriser</string>
 </resources>

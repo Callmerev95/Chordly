@@ -1088,35 +1088,35 @@
 
     <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">שירים שאהבת</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">התחברות ל-YouTube בטלפון</string>
 
-    <string name="auto_login_subtitle">Open Chordly on your phone to sign in</string>
+    <string name="auto_login_subtitle">יש לפתוח את Chordly בטלפון כדי להתחבר</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">אין שירים אחרונים</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">שירים שהושמעו יופיעו כאן</string>
 
     <string name="auto_empty_quick_picks_title">No suggestions</string>
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">אין פלייליסטים זמינים</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">יש לבדוק את החיבור ולנסות שוב</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">אין שירים שאהבת</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">שירים שסימנת כאהובים יופיעו כאן</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">אין שירים אופליין</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">אפשר להוריד שירים בטלפון כדי להאזין להם כאן</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">התוכן לא זמין</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">יש לפתוח מחדש את התיקייה ולנסות שוב</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1659,4 +1659,6 @@
     <string name="portrait_cover_art">עטיפת אלבום 4:3</string>
     <string name="keep_screen_on">השארת המסך דלוק</string>
     <string name="keep_screen_on_subtitle">משאיר את המסך דלוק כל עוד מסך הניגון פתוח; זמן הכיבוי של המכשיר לא משתנה</string>
+    <string name="auto_local_permission_title">יש לאפשר גישה למוזיקה בטלפון</string>
+    <string name="auto_local_permission_subtitle">פתחו את Chordly בטלפון כדי לאפשר זאת</string>
 </resources>

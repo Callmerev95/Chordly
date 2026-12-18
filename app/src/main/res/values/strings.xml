@@ -29,7 +29,7 @@
     <string name="listen_now">Listen Now</string>
     <string name="downloads">Downloads</string>
     <string name="downloaded_songs">Downloaded songs</string>
-    <string name="local_music">Local Music</string>
+    <string name="local_music">Local music</string>
     <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
@@ -65,7 +65,7 @@
     <string name="auto_empty_playlists_title">No playlists available</string>
     <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
     <string name="auto_empty_liked_title">No liked songs</string>
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Songs you like will appear here</string>
     <string name="auto_empty_offline_title">No offline songs</string>
     <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
     <string name="auto_unavailable_title">Content unavailable</string>
@@ -1519,4 +1519,6 @@
     <string name="speed_dial">Speed dial</string>
     <string name="speed_dial_subtitle">Show YouTube\'s Listen again as a grid at the top of Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
+    <string name="auto_local_permission_title">Allow access to music on your phone</string>
+    <string name="auto_local_permission_subtitle">Open Chordly on your phone to allow it</string>
 </resources>

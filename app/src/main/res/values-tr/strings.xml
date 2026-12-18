@@ -29,7 +29,7 @@
     <string name="listen_now">Şimdi Dinle</string>
     <string name="downloads">İndirmeler</string>
     <string name="downloaded_songs">İndirilen şarkılar</string>
-    <string name="local_music">Yerel Müzik</string>
+    <string name="local_music">Yerel müzik</string>
     <string name="audio_files_on_device">Cihazdaki ses dosyaları</string>
     <string name="on_device">Cihazda</string>
     <string name="playlists">Çalma listeleri</string>
@@ -1058,7 +1058,7 @@
 
     <string name="auto_empty_liked_title">Beğenilen şarkı yok</string>
 
-    <string name="auto_empty_liked_subtitle">Bir şarkıyı buraya kaydetmek için kalbe dokunun</string>
+    <string name="auto_empty_liked_subtitle">Beğendiğiniz şarkılar burada görünür</string>
 
     <string name="auto_empty_offline_title">Çevrimdışı şarkı yok</string>
 
@@ -1606,4 +1606,6 @@
     <string name="portrait_cover_art">4:3 kapak resmi</string>
     <string name="keep_screen_on">Ekranı açık tut</string>
     <string name="keep_screen_on_subtitle">Şimdi Çalıyor açıkken ekranı açık tutar; cihazınızın ekran zaman aşımı değişmez</string>
+    <string name="auto_local_permission_title">Telefonundaki müziklere erişime izin ver</string>
+    <string name="auto_local_permission_subtitle">İzin vermek için telefonunda Chordly’u aç</string>
 </resources>

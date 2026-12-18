@@ -591,7 +591,10 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     val foreground = rememberIsForeground()
     LaunchedEffect(controller, state.isPlaying, foreground) {
         while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+            // The service's own reading when it runs here: in a car the session shows controllers
+            // a steadied position, and this estimate drifted from the song with it.
+            val live = StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
+            position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
             val duration = controller.duration.coerceAtLeast(0L)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)
@@ -611,7 +614,8 @@ fun MediaItem.toSong() = Song(
     videoId = mediaId,
     title = mediaMetadata.title?.toString().orEmpty(),
     artist = mediaMetadata.artist?.toString().orEmpty(),
-    thumbnailUrl = mediaMetadata.artworkUri?.toString(),
+    // The session shows a video still as the car's square crop; the app wants the still.
+    thumbnailUrl = mediaMetadata.artworkUri?.toString()?.let(CarArtwork::original),
     durationText = mediaMetadata.extras?.getString(EXTRA_DURATION),
     artistId = mediaMetadata.extras?.getString(EXTRA_ARTIST_ID),
     artists = mediaMetadata.extras?.artistsFromBundle() ?: emptyList(),
@@ -730,7 +734,7 @@ internal const val EXTRA_LOCAL_PATH = "chordly.localPath"
  * to the live queue and matching code.
  */
 private const val EXTRA_DURATION = "chordly.durationText"
-private const val EXTRA_EXPLICIT = "chordly.explicit"
+internal const val EXTRA_EXPLICIT = "chordly.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue

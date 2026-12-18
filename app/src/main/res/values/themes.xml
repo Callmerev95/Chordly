@@ -4,4 +4,18 @@
     <style name="Theme.Chordly" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <!--
+      Android Auto's colours for Chordly (manifest: com.google.android.gms.car.application.theme):
+      the car's highlights take Chordly's red. Only accents: Now Playing keeps the colours
+      Android Auto takes from each song's album artwork.
+    -->
+    <style name="Theme.Chordly.Car" parent="">
+        <item name="colorPrimary">@color/chordly_red</item>
+        <item name="colorPrimaryDark">@color/chordly_red</item>
+        <item name="colorAccent">@color/chordly_red_light</item>
+        <item name="android:colorPrimary">@color/chordly_red</item>
+        <item name="android:colorPrimaryDark">@color/chordly_red</item>
+        <item name="android:colorAccent">@color/chordly_red_light</item>
+    </style>
 </resources>
