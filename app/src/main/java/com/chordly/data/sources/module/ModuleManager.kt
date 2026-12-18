@@ -3,6 +3,7 @@ package com.chordly.data.sources.module
 import android.util.Log
 import com.chordly.data.TrackLog
 import com.chordly.data.Http
+import com.chordly.data.proxy.ProxyRouter
 import com.chordly.data.sources.cleartextPermitted
 import com.chordly.data.sources.readBounded
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,7 @@ internal fun redactModuleUrl(url: String): String =
  * One instance should be held per [ModuleSource] config so that loaded
  * engines survive across successive search calls.
  */
-class ModuleManager {
+class ModuleManager(private val sourceId: String) {
 
     private val json = Json {
         isLenient = true
@@ -91,7 +92,11 @@ class ModuleManager {
                 throw Exception("Cleartext module address is blocked by this build")
             }
             val request = Request.Builder().url(currentUrl).build()
-            documentClientFor(moduleBase).newCall(request).execute().use { resp ->
+            ProxyRouter.rememberStreamHost(sourceId, currentUrl)
+            val response = ProxyRouter.withSource(sourceId) {
+                documentClientFor(moduleBase).newCall(request).execute()
+            }
+            response.use { resp ->
                 if (resp.code in 300..399) {
                     val next = resp.header("Location")
                         ?.let { resp.request.url.resolve(it)?.toString() }
@@ -260,12 +265,12 @@ class ModuleManager {
     ): Result<LoadedModule> = withContext(Dispatchers.IO) {
         val cached = loadedModules[module.id]
         if (cached != null) {
-            if (QuickJsExecutor.isLoaded(module.id)) {
+            if (QuickJsExecutor.isLoaded(sourceId, module.id)) {
                 TrackLog.d(TAG, "▶ loadModule(${module.id}) — CACHE HIT")
                 return@withContext Result.success(cached)
             }
             val revived = QuickJsExecutor
-                .loadModule(module.id, cached.jsCode, cached.baseUrl)
+                .loadModule(sourceId, module.id, cached.jsCode, cached.baseUrl)
                 .map { cached }
             if (revived.isSuccess) return@withContext revived
             loadedModules.remove(module.id)
@@ -288,7 +293,7 @@ class ModuleManager {
             )
             val baseUrl = downloadUrl.substringBeforeLast("/")
 
-            QuickJsExecutor.loadModule(module.id, jsCode, baseUrl).getOrThrow()
+            QuickJsExecutor.loadModule(sourceId, module.id, jsCode, baseUrl).getOrThrow()
 
             val loaded = LoadedModule(module = module, jsCode = jsCode, baseUrl = baseUrl)
             loadedModules[module.id] = loaded
@@ -327,6 +332,7 @@ class ModuleManager {
         TrackLog.d(TAG, "▶ searchTracks() module=${loaded.module.id} query=\"$query\" limit=$limit")
         runCatching {
             val result = QuickJsExecutor.callExport(
+                sourceId = sourceId,
                 moduleId = loaded.module.id,
                 functionName = "searchTracks",
                 args = listOf(JsLiteral.encode(query), limit.toString(), contextArg),
@@ -373,6 +379,7 @@ class ModuleManager {
         TrackLog.d(TAG, "▶ getStreamUrl() module=${loaded.module.id} trackId=$trackId quality=$quality")
         runCatching {
             val result = QuickJsExecutor.callExport(
+                sourceId = sourceId,
                 moduleId = loaded.module.id,
                 functionName = "getTrackStreamUrl",
                 args = listOf(JsLiteral.encode(trackId), JsLiteral.encode(quality), contextArg),
@@ -426,7 +433,7 @@ class ModuleManager {
 
     fun unloadModule(moduleId: String) {
         loadedModules.remove(moduleId)
-        QuickJsExecutor.unload(moduleId)
+        QuickJsExecutor.unload(sourceId, moduleId)
     }
 
     /**
@@ -443,7 +450,7 @@ class ModuleManager {
         loads.clear()
         searches.clear()
         streams.clear()
-        QuickJsExecutor.unloadAll()
+        QuickJsExecutor.unloadSource(sourceId)
     }
 
     private companion object {

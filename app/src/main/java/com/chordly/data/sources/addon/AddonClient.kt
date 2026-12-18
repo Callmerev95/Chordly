@@ -546,7 +546,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          * to `…/addon.json/search`.
          */
         fun normalizeBase(raw: String): String {
-            val trimmed = raw.trim().trimEnd('/')
+            val trimmed = AddonUrlCodec.resolve(raw).trim().trimEnd('/')
             val lastSegment = trimmed.substringAfterLast('/', "")
             return if (lastSegment.endsWith(".json", ignoreCase = true) && trimmed.contains("://")) {
                 trimmed.dropLast(lastSegment.length).trimEnd('/')

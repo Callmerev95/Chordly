@@ -197,6 +197,8 @@ import com.chordly.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.chordly.ui.screens.ListenTogetherScreen
 import com.chordly.ui.screens.PartyServerEditor
 import com.chordly.ui.screens.SignatureApiEditor
+import com.chordly.ui.components.GlobalProxyEditorAlert
+import com.chordly.ui.components.SourceProxyEditorAlert
 import com.chordly.ui.screens.SettingsScreen
 import com.chordly.ui.screens.isSpeedDialSource
 import com.chordly.ui.screens.SourceEditorAlert
@@ -692,6 +694,8 @@ private fun ChordlyApp(
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
     var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
+    var editingSourceProxy by remember { mutableStateOf<SourceConfig?>(null) }
+    var showProxyEditor by remember { mutableStateOf(false) }
     var choosingSourceQuality by remember { mutableStateOf<SourceConfig?>(null) }
     /** An addon whose "Outdated addon" line was tapped; see [SourceConfig.needsAddonUpdate]. */
     var explainingOutdatedAddon by remember { mutableStateOf<SourceConfig?>(null) }
@@ -3255,6 +3259,7 @@ private fun ChordlyApp(
                                 contentPadding = listPadding,
                                 onEditSource = { editingSource = it },
                                 onChooseSourceQuality = { choosingSourceQuality = it },
+                                onEditSourceProxy = { editingSourceProxy = it },
                                 onExplainOutdatedAddon = { explainingOutdatedAddon = it },
                                 onEditWebDav = { showWebDavEditor = true },
                                 onEditSmb = { showSmbEditor = true },
@@ -3345,6 +3350,7 @@ private fun ChordlyApp(
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
+                                onEditProxy = { showProxyEditor = true },
                                 onConfirmBitPerfect = { confirmBitPerfect = it },
                                 onConfirmFixedVolume = { confirmFixedVolume = true },
                                 contentPadding = listPadding,
@@ -6240,6 +6246,14 @@ private fun ChordlyApp(
             )
         }
 
+        ProxyEditorHost(
+            hazeState = hazeState,
+            showGlobal = showProxyEditor,
+            source = editingSourceProxy,
+            onDismissGlobal = { showProxyEditor = false },
+            onDismissSource = { editingSourceProxy = null },
+        )
+
         editingSource?.let { config ->
             SourceEditorAlert(
                 hazeState = hazeState,
@@ -6790,6 +6804,31 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
  * JVM's 64 KB method-size limit: every remembered key and string resource read
  * there costs bytecode in that one method.
  */
+/**
+ * Hosts the global and per-source proxy editors outside [ChordlyApp], which
+ * sits at the JVM's method-size limit.
+ */
+@Composable
+private fun ProxyEditorHost(
+    hazeState: HazeState,
+    showGlobal: Boolean,
+    source: SourceConfig?,
+    onDismissGlobal: () -> Unit,
+    onDismissSource: () -> Unit,
+) {
+    if (showGlobal) {
+        GlobalProxyEditorAlert(hazeState = hazeState, onDismiss = onDismissGlobal)
+    }
+    source?.let { config ->
+        SourceProxyEditorAlert(
+            hazeState = hazeState,
+            config = config,
+            onDismiss = onDismissSource,
+            onSaved = onDismissSource,
+        )
+    }
+}
+
 @Composable
 private fun HomeLayoutEditorHost(
     state: UiState<List<HomeShelf>>,

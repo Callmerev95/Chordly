@@ -212,7 +212,12 @@ fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
                     val server = serverInput.trim()
                     val username = usernameInput.trim()
                     val apiKey = apiKeyInput.trim()
-                    if (ResonanceManager.isPlainHttp(server)) {
+                    // Plain http is allowed only to the local network (see
+                    // cleartextPermitted). Say so for any other server, rather
+                    // than reporting the credentials as rejected.
+                    if (ResonanceManager.isPlainHttp(server) &&
+                        !com.chordly.data.sources.cleartextPermitted(server)
+                    ) {
                         error = context.getString(R.string.resonance_https_required)
                         return@launch
                     }

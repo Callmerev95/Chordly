@@ -20,6 +20,7 @@ import com.chordly.auth.AuthStore
 import com.chordly.auth.AccountTransitionAction
 import com.chordly.auth.AccountTransitionRules
 import com.chordly.data.DebugLog
+import com.chordly.data.Http
 import com.chordly.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.chordly.ui.player.AndroidPlayerHost
@@ -258,7 +259,12 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        // Artwork follows the same proxy route as the music it illustrates.
+        // The transport client, since WebDAV covers carry their credential
+        // per request (WebDavCoilAuth); and a dispatcher of its own, as
+        // before, so a screen of artwork never queues audio requests.
+        Http.transportClient.newBuilder()
+            .dispatcher(okhttp3.Dispatcher())
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

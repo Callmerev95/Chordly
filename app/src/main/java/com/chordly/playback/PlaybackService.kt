@@ -2167,7 +2167,7 @@ class PlaybackService : MediaLibraryService() {
         // well would not override that — OkHttpDataSource *appends* the
         // factory's agent after the request's, and the fetch would go out
         // carrying two contradictory User-Agent headers.
-        val resolvingFactory = ResolvingDataSource.Factory(
+        fun resolvingFactory(reopenManifests: Boolean) = ResolvingDataSource.Factory(
             // Innermost, so it chunks the real googlevideo URL the resolver
             // above has already substituted in — see [ChunkedDataSource] for
             // why an open-ended read of one is worth avoiding.
@@ -2181,11 +2181,24 @@ class PlaybackService : MediaLibraryService() {
             // track's bytes it is fetching; this is the seam where both are in
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
-                mediaIdIn(dataSpec.uri)?.let { StreamContainer.served(it, resolved.uri.toString()) }
+                val resolvedUrl = resolved.uri.toString()
+                mediaIdIn(dataSpec.uri)?.let { mediaId ->
+                    StreamContainer.served(mediaId, resolvedUrl)
+                    if (reopenManifests && DirectSourceGate.isActive() &&
+                        dataSpec.uri.scheme == "chordly" && dataSpec.uri.host == "watch" &&
+                        QualityUpgrade.cacheTag(dataSpec.uri) == null &&
+                        !StreamContainer.hasManifestReopenMarker(dataSpec.uri.toString()) &&
+                        StreamContainer.isManifest(resolvedUrl)
+                    ) {
+                        // Media3 has already chosen the source for the virtual URI.
+                        // Rebuild it with the declared MIME before opening the URL.
+                        throw ManifestSourceRequired()
+                    }
+                }
                 // The same seam tells the cache whose file it is writing, which
                 // decides whether the entry outlives the track — see
                 // [AudioCache.Origin].
-                AudioCache.recordServed(dataSpec, resolved.uri.toString())
+                AudioCache.recordServed(dataSpec, resolvedUrl)
             }
         }
         // Read-ahead resolves streams through the same chain the player does.
@@ -2193,13 +2206,16 @@ class PlaybackService : MediaLibraryService() {
         // cache and seek like HTTP); everything else flows as before, and the
         // YouTube resolver never sees a scheme it cannot answer.
         val defaultDataSourceFactory = SmbDataSource.RoutingFactory(
-            DefaultDataSource.Factory(this, resolvingFactory),
+            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = false)),
         )
         AudioCache.setUpstream(defaultDataSourceFactory)
+        val playbackDataSourceFactory = SmbDataSource.RoutingFactory(
+            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = true)),
+        )
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
         // cannot open at all. A DSD file leaves the extractor as float PCM.
         mediaSourceFactory = DefaultMediaSourceFactory(
-            MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(defaultDataSourceFactory)),
+            MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(playbackDataSourceFactory)),
             DsdExtractorsFactory(),
         )
             .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
@@ -4998,6 +5014,8 @@ class PlaybackService : MediaLibraryService() {
         upgradeJob?.cancel()
     }
 
+    private class ManifestSourceRequired : java.io.IOException("Playback requires a manifest source")
+
     /**
      * How many times each track has been picked up off the floor, so a stream
      * that fails the same way every time stops rather than loops. Reset when
@@ -5036,7 +5054,9 @@ class PlaybackService : MediaLibraryService() {
      */
     private class PermanentAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            if (isPermanent(loadErrorInfo.exception)) return C.TIME_UNSET
+            if (loadErrorInfo.exception is ManifestSourceRequired || isPermanent(loadErrorInfo.exception)) {
+                return C.TIME_UNSET
+            }
             return super.getRetryDelayMsFor(loadErrorInfo)
         }
 
@@ -5120,6 +5140,9 @@ class PlaybackService : MediaLibraryService() {
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
         val position = player.currentPosition.coerceAtLeast(0L)
+        if (error.cause is ManifestSourceRequired &&
+            replayAsManifest(player, item, uri, position, beforeRead = true)
+        ) return
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -5483,6 +5506,7 @@ class PlaybackService : MediaLibraryService() {
         item: MediaItem,
         uri: Uri?,
         position: Long,
+        beforeRead: Boolean = false,
     ): Boolean {
         val mediaId = item.mediaId
         // Already declared, and still unreadable: this is a real failure and
@@ -5493,11 +5517,15 @@ class PlaybackService : MediaLibraryService() {
         val reopenedUri = StreamContainer.markedForManifestReopen(playbackUri.toString(), mime)
         if (reopenedUri == playbackUri.toString()) return false
 
-        TrackLog.w(
-            "Chordly",
-            "$mediaId was served a manifest through a progressive source; reopening it as $mime",
-            about = mediaId,
-        )
+        if (beforeRead) {
+            TrackLog.d("Chordly", "opening $mediaId as $mime before reading media", about = mediaId)
+        } else {
+            TrackLog.w(
+                "Chordly",
+                "$mediaId was served a manifest through a progressive source; reopening it as $mime",
+                about = mediaId,
+            )
+        }
         // Not claimed as [retryingMediaId], on the same reasoning as
         // [restreamMissingLocalFile]: that flag stops a retry against the same
         // stream refilling its own budget, and this is the first attempt this
@@ -7626,16 +7654,83 @@ class PlaybackService : MediaLibraryService() {
         if (musicOnlyLookups[video.videoId]?.isActive == true) return
         musicOnlyLookups[video.videoId] = scope.launch {
             val audio = withTimeoutOrNull(MusicOnlyPlayback.ANSWER_TIMEOUT_MS) {
-                runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
+                resolveMusicOnly(video)
             }
             musicOnlyLookups.remove(video.videoId)
-            if (audio == null || audio.videoId == video.videoId) {
+            if (audio == null || audio.videoId == video.videoId || audio.isVideo) {
                 TrackLog.d("BitChord", "music-only: no audio version, playing the video's own audio", about = video.videoId)
                 MusicOnlyPlayback.settle(video.videoId)
+            } else if (audio != YtMusicRepository.cachedAudioVersion(video.videoId)) {
+                // An addon match, not the repository's own answer: keep it so
+                // the next queue conversion and a manual switch reuse the row.
+                YtMusicRepository.rememberAudioVersion(video.videoId, audio)
             }
             val live = player ?: return@launch
             convertVideosAround(live)
             if (live.isPlaying) prefetchAround(live)
+        }
+    }
+
+    /**
+     * The audio row for [video] under "Replace music videos with tracks".
+     *
+     * An installed addon is asked first: its search runs alongside YouTube
+     * Music's own version lookup, so a slow addon never delays YouTube's answer.
+     * An addon that matches before [MusicOnlyPlayback.ANSWER_TIMEOUT_MS], or
+     * within [MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS] of YouTube's, wins;
+     * after that the YouTube row does. When YouTube has no audio version at all,
+     * the addon gets the rest of the wait — it is the only replacement left.
+     */
+    private suspend fun resolveMusicOnly(video: Song): Song? {
+        val hasAddons = SourceRegistry.activeForPlayback().any { it.kind == SourceKind.ADDON }
+        if (!hasAddons) {
+            return runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
+        }
+        return coroutineScope {
+            val target = TrackMatcher.targetOf(video)
+            val addon = async(Dispatchers.IO + TrackLog.about(video.videoId)) {
+                runCatching { SourceResolver.addonAudioFor(target) }.getOrNull()
+            }
+            val youtube = async(Dispatchers.IO + TrackLog.about(video.videoId)) {
+                runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
+            }
+            val addonFirst = select<Boolean> {
+                addon.onAwait { true }
+                youtube.onAwait { false }
+            }
+            if (addonFirst) {
+                val found = addon.await()
+                if (found != null) {
+                    youtube.cancel()
+                    TrackLog.d(
+                        "Chordly",
+                        "music-only: addon track '${found.title}' (${found.videoId})",
+                        about = video.videoId,
+                    )
+                    return@coroutineScope found
+                }
+                return@coroutineScope youtube.await()
+            }
+            val fromYouTube = youtube.await()
+            if (fromYouTube == null || fromYouTube.videoId == video.videoId || fromYouTube.isVideo) {
+                // YouTube has nothing to offer, so wait for the only other
+                // answer rather than settling on the video immediately.
+                return@coroutineScope addon.await()
+            }
+            // YouTube has an audio row, but an addon that was already close
+            // still wins. The wait is short by design: no catalogue gets to
+            // hold the track open just because it was installed.
+            val nearby = withTimeoutOrNull(MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS) { addon.await() }
+            addon.cancel()
+            nearby
+                ?.also {
+                    TrackLog.d(
+                        "Chordly",
+                        "music-only: addon track '${it.title}' (${it.videoId})",
+                        about = video.videoId,
+                    )
+                }
+                ?: fromYouTube
         }
     }
 

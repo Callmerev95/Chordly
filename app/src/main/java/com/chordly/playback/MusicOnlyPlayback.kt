@@ -44,6 +44,14 @@ object MusicOnlyPlayback {
     /** How long a row waits for its audio version before playing the video's own audio. */
     const val ANSWER_TIMEOUT_MS = 15_000L
 
+    /**
+     * How long YouTube's audio answer waits for a slower addon match before it
+     * wins. An addon that answers by then is preferred; one still searching
+     * after it is cancelled, so the setting never pays a slow catalogue's
+     * latency on top of YouTube's own.
+     */
+    const val ADDON_PREFERENCE_WINDOW_MS = 400L
+
     /** The hold's own limit, past [ANSWER_TIMEOUT_MS]: nothing may wait on the service forever. */
     private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 5_000L
 
