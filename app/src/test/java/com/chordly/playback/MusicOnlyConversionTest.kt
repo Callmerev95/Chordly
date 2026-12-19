@@ -1,5 +1,6 @@
 package com.chordly.playback
 
+import com.chordly.data.model.ArtistRef
 import com.chordly.data.model.PlaybackSourceType
 import com.chordly.data.model.QueueTier
 import com.chordly.data.model.Song
@@ -45,5 +46,31 @@ class MusicOnlyConversionTest {
         assertEquals("Playlist", converted.playbackSource)
         assertEquals(PlaybackSourceType.BROWSE, converted.playbackSourceType)
         assertEquals("PL1", converted.playbackSourceId)
+    }
+
+    @Test
+    fun convertedRowKeepsWhatTheAudioRowDoesNotCarry() {
+        val richVideo = video.copy(
+            thumbnailUrl = "video-art",
+            durationText = "4:00",
+            artistId = "artist-id",
+            artists = listOf(ArtistRef("Artist", "artist-id")),
+            albumId = "album-id",
+            albumName = "Album",
+            isExplicit = true,
+            setVideoId = "set-video",
+            feedbackToken = "feedback",
+        )
+        val converted = audio.asMusicOnlyOf(richVideo)
+
+        assertEquals("video-art", converted.thumbnailUrl)
+        assertEquals("4:00", converted.durationText)
+        assertEquals("artist-id", converted.artistId)
+        assertEquals(richVideo.artists, converted.artists)
+        assertEquals("album-id", converted.albumId)
+        assertEquals("Album", converted.albumName)
+        assertEquals(true, converted.isExplicit)
+        assertEquals("set-video", converted.setVideoId)
+        assertEquals("feedback", converted.feedbackToken)
     }
 }

@@ -23,8 +23,14 @@ object AndroidAppUiHost : AppUiHost {
         return saved.keys
     }
 
+    internal fun releaseMotionAllowed(album: String, artist: String): Boolean =
+        AppSettings.animatedCanvas.value && album.isNotBlank() && artist.isNotBlank()
+
+    internal fun artistMotionAllowed(): Boolean =
+        AppSettings.animatedCanvas.value && !AppSettings.disableArtistVideo.value
+
     override suspend fun releaseMotion(album: String, artist: String): CanvasArtwork? {
-        if (!AppSettings.animatedCanvas.value || album.isBlank() || artist.isBlank()) return null
+        if (!releaseMotionAllowed(album, artist)) return null
         return CanvasRepository.canvasForAlbum(album, artist)
     }
 
@@ -35,10 +41,10 @@ object AndroidAppUiHost : AppUiHost {
      * fetched only when that lookup hasn't settled already.
      */
     override suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? {
-        if (!AppSettings.animatedCanvas.value) return null
+        if (!artistMotionAllowed()) return null
         val art = AppleArtistArtRepository.artFor(browseId, artistName) {
             YtMusicRepository.artistLanding(browseId).getOrNull()?.let(AppleCatalogue::titlesOf).orEmpty()
         }
-        return art?.videoUrl?.let { CanvasArtwork(url = it) }
+        return art?.videoUrl?.takeUnless { AppSettings.disableArtistVideo.value }?.let { CanvasArtwork(url = it) }
     }
 }

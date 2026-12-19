@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import com.chordly.data.canvas.CanvasArtwork
 import com.chordly.data.canvas.CanvasSource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chordly.ui.player.PlayerPlatform
 import com.chordly.ui.player.PlayerSettings
 import com.chordly.ui.AppUi
 import com.chordly.ui.player.CanvasArtworkPlayer
@@ -338,7 +339,8 @@ private fun TopPickCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                CardMotion(pick.artistMotion(), Modifier.fillMaxSize())
+                val disableArtistVideo by PlayerPlatform.host.settings.disableArtistVideo.collectAsStateWithLifecycle()
+                CardMotion(if (disableArtistVideo) null else pick.artistMotion(), Modifier.fillMaxSize())
                 // The caption sits on the picture's own darkened foot, as on
                 // Apple's photo cards, rather than on a band of flat black.
                 Box(
