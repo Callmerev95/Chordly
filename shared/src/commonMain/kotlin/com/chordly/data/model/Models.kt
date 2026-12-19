@@ -149,6 +149,11 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /**
+     * A podcast episode rather than music, by the type YouTube's own row
+     * states. Replay leaves these off its charts and counts only their minutes.
+     */
+    val isPodcast: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY

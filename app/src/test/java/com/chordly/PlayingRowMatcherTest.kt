@@ -53,4 +53,11 @@ class PlayingRowMatcherTest {
     fun `nothing lights with nothing playing`() {
         assertEquals(emptyList<String>(), lit(listOf(song("a")), null))
     }
+
+    @Test
+    fun `a swapped version still lights the playlist row it came from`() {
+        val playlistRow = song("video", title = "Song", artist = "Artist")
+        val swappedVersion = song("audio", title = "Song", artist = "Artist")
+        assertEquals(listOf("video"), lit(listOf(playlistRow), swappedVersion))
+    }
 }
