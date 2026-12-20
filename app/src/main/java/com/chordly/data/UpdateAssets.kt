@@ -91,6 +91,103 @@ internal fun sha256Hex(file: File): String? = runCatching {
     digest.digest().joinToString("") { byte -> "%02x".format(byte) }
 }.getOrNull()
 
+internal const val UPDATE_PARTIAL_SUFFIX = ".part"
+private const val UPDATE_PARTIAL_META_SUFFIX = ".part.meta"
+
+internal data class PartialDownloadInfo(
+    val version: String,
+    val url: String,
+    val sizeBytes: Long?,
+    val sha256: String,
+)
+
+internal fun partialInfoFile(partial: File): File =
+    File(partial.parentFile, partial.name + ".meta")
+
+internal fun readPartialInfo(partial: File): PartialDownloadInfo? = runCatching {
+    val fields = partialInfoFile(partial).readLines()
+        .mapNotNull { line ->
+            val split = line.indexOf('=')
+            if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+        }
+        .toMap()
+    val version = fields["version"] ?: return null
+    val url = fields["url"] ?: return null
+    val sizeRaw = fields["size"] ?: return null
+    val sha = fields["sha"] ?: return null
+    PartialDownloadInfo(
+        version = version,
+        url = url,
+        sizeBytes = sizeRaw.takeIf { it != "-1" }?.toLongOrNull(),
+        sha256 = sha,
+    )
+}.getOrNull()
+
+internal fun partialInfoMatches(
+    info: PartialDownloadInfo?,
+    version: String,
+    url: String,
+    sizeBytes: Long?,
+    sha256: String?,
+): Boolean {
+    val expectedSha = parseSha256(sha256) ?: return false
+    return info != null &&
+        info.version == version &&
+        info.url == url &&
+        info.sizeBytes == sizeBytes &&
+        parseSha256(info.sha256) == expectedSha
+}
+
+internal fun discardPartialFiles(partial: File) {
+    partial.delete()
+    partialInfoFile(partial).delete()
+}
+
+internal fun preparePartial(
+    partial: File,
+    version: String,
+    url: String,
+    sizeBytes: Long?,
+    sha256: String?,
+): Boolean {
+    val expectedSha = parseSha256(sha256) ?: return false
+    val info = readPartialInfo(partial)
+    val length = partial.length()
+    val valid = partial.isFile &&
+        length > 0 &&
+        partialInfoMatches(info, version, url, sizeBytes, expectedSha) &&
+        (sizeBytes == null || sizeBytes < 0 || length <= sizeBytes)
+    if (!valid) {
+        discardPartialFiles(partial)
+        runCatching {
+            partialInfoFile(partial).writeText(
+                buildString {
+                    appendLine("version=$version")
+                    appendLine("url=$url")
+                    appendLine("size=${sizeBytes ?: -1L}")
+                    appendLine("sha=$expectedSha")
+                },
+            )
+        }.onFailure { discardPartialFiles(partial) }
+    }
+    return valid
+}
+
+internal fun clearUpdateCacheFiles(
+    dir: File,
+    downloadActive: Boolean,
+    ready: Boolean,
+) {
+    if (downloadActive || ready) return
+    dir.listFiles()?.forEach { file ->
+        if (!file.name.endsWith(UPDATE_PARTIAL_SUFFIX) &&
+            !file.name.endsWith(UPDATE_PARTIAL_META_SUFFIX)
+        ) {
+            file.delete()
+        }
+    }
+}
+
 private fun assetStem(name: String): String =
     name.removeSuffix(".apk").removeSuffix(".APK")
 
