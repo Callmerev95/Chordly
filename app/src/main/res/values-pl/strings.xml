@@ -1134,11 +1134,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">Polubione utwory</string>
+<string name="auto_liked">Polubione utwory</string>
 
     <string name="auto_login_title">Zaloguj się do YouTube na telefonie</string>
 
@@ -1148,11 +1144,7 @@
 
     <string name="auto_empty_recents_subtitle">Tutaj pojawią się odtwarzane utwory</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">Brak playlist</string>
+<string name="auto_empty_playlists_title">Brak playlist</string>
 
     <string name="auto_empty_playlists_subtitle">Sprawdź połączenie i spróbuj ponownie</string>
 
@@ -1773,4 +1765,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Ustawienia proxy</string>
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
+    <string name="persian">Perski</string>
+    <string name="swedish">Szwedzki</string>
+
 </resources>

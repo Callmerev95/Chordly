@@ -20,6 +20,35 @@ class LocalizationTest {
     }
 
     @Test
+    fun supportedLanguages_containsPersianAndSwedish() {
+        val fa = SUPPORTED_LANGUAGES.firstOrNull { it.tag == "fa" }
+        val sv = SUPPORTED_LANGUAGES.firstOrNull { it.tag == "sv" }
+        assertNotNull("Persian language must be in SUPPORTED_LANGUAGES", fa)
+        assertNotNull("Swedish language must be in SUPPORTED_LANGUAGES", sv)
+        assertEquals(R.string.persian, fa?.nameRes)
+        assertEquals(R.string.swedish, sv?.nameRes)
+        assertEquals(R.string.persian, languageDisplayNameRes("fa"))
+        assertEquals(R.string.swedish, languageDisplayNameRes("sv"))
+    }
+
+    @Test
+    fun vazirmatnFontsAndLicenseExist() {
+        val cwd = File(".").canonicalFile
+        val projectRoot = if (File(cwd, "app/src/main/res").exists()) cwd else cwd.parentFile
+        val fontDir = if (File(cwd, "app/src/main/res").exists()) {
+            File(cwd, "app/src/main/res/font")
+        } else {
+            File(cwd, "src/main/res/font")
+        }
+        for (weight in listOf("regular", "medium", "semibold", "bold", "extrabold")) {
+            val font = File(fontDir, "vazirmatn_$weight.ttf")
+            assertTrue("Missing Vazirmatn font: $font", font.exists() && font.length() > 0)
+        }
+        val license = File(projectRoot, "licenses/Vazirmatn-OFL.txt")
+        assertTrue("Missing Vazirmatn license: $license", license.exists() && license.length() > 0)
+    }
+
+    @Test
     fun localesConfig_matchesSupportedLanguages() {
         val projectRoot = File(".").canonicalFile
         val resDir = if (File(projectRoot, "app/src/main/res").exists()) {
@@ -43,6 +72,8 @@ class LocalizationTest {
         }
 
         assertTrue("locales_config.xml must include 'vi'", configuredLocales.contains("vi"))
+        assertTrue("locales_config.xml must include 'fa'", configuredLocales.contains("fa"))
+        assertTrue("locales_config.xml must include 'sv'", configuredLocales.contains("sv"))
 
         for (lang in SUPPORTED_LANGUAGES) {
             assertTrue(

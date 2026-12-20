@@ -867,11 +867,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">เพลงที่ชอบ</string>
+<string name="auto_liked">เพลงที่ชอบ</string>
 
     <string name="auto_login_title">ลงชื่อเข้าใช้ YouTube ในโทรศัพท์</string>
 
@@ -881,11 +877,7 @@
 
     <string name="auto_empty_recents_subtitle">เพลงที่คุณเล่นจะแสดงที่นี่</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">ไม่มีเพลย์ลิสต์</string>
+<string name="auto_empty_playlists_title">ไม่มีเพลย์ลิสต์</string>
 
     <string name="auto_empty_playlists_subtitle">ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
 
@@ -1700,4 +1692,8 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">การตั้งค่าพร็อกซี</string>
     <string name="source_proxy_test">ทดสอบพร็อกซีของแหล่งนี้</string>
+    <string name="persian">เปอร์เซีย</string>
+    <string name="swedish">สวีเดน</string>
+
+
 </resources>

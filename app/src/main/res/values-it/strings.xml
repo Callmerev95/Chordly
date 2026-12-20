@@ -43,16 +43,12 @@
     <string name="retry">Riprova</string>
     <string name="shuffle">Casuale</string>
     <string name="more">Altro</string>
-    <string name="auto_quick_picks">Scelte rapide</string>
-    <string name="auto_recents">Recenti</string>
-    <string name="auto_liked">Brani che ti piacciono</string>
+<string name="auto_liked">Brani che ti piacciono</string>
     <string name="auto_login_title">Accedi a YouTube sullo smartphone</string>
     <string name="auto_login_subtitle">Apri Chordly sul telefono per accedere</string>
     <string name="auto_empty_recents_title">Nessun brano recente</string>
     <string name="auto_empty_recents_subtitle">I brani ascoltati appariranno qui</string>
-    <string name="auto_empty_quick_picks_title">Nessun suggerimento</string>
-    <string name="auto_empty_quick_picks_subtitle">Controlla la connessione e riprova</string>
-    <string name="auto_empty_playlists_title">Nessuna playlist disponibile</string>
+<string name="auto_empty_playlists_title">Nessuna playlist disponibile</string>
     <string name="auto_empty_playlists_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_liked_title">Nessun brano piaciuto</string>
     <string name="auto_empty_liked_subtitle">I brani che ti piacciono appariranno qui</string>
@@ -1667,4 +1663,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Impostazioni proxy</string>
     <string name="source_proxy_test">Verifica il proxy di questa fonte</string>
+    <string name="persian">Persiano</string>
+    <string name="swedish">Svedese</string>
+
 </resources>

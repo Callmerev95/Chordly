@@ -1075,11 +1075,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">喜歡的歌曲</string>
+<string name="auto_liked">喜歡的歌曲</string>
 
     <string name="auto_login_title">在手機上登入 YouTube</string>
 
@@ -1089,11 +1085,7 @@
 
     <string name="auto_empty_recents_subtitle">你播放的歌曲會顯示在這裡</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">沒有可用的播放列表</string>
+<string name="auto_empty_playlists_title">沒有可用的播放列表</string>
 
     <string name="auto_empty_playlists_subtitle">請檢查網路連線後再試一次</string>
 
@@ -1695,4 +1687,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">代理設定</string>
     <string name="source_proxy_test">測試此來源的代理</string>
+    <string name="persian">波斯語</string>
+    <string name="swedish">瑞典語</string>
+
 </resources>

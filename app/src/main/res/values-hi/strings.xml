@@ -1096,11 +1096,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">पसंद किए गए गाने</string>
+<string name="auto_liked">पसंद किए गए गाने</string>
 
     <string name="auto_login_title">अपने फ़ोन पर YouTube में साइन इन करें</string>
 
@@ -1110,11 +1106,7 @@
 
     <string name="auto_empty_recents_subtitle">आप जो गाने चलाएंगे वे यहां दिखेंगे</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">कोई प्लेलिस्ट उपलब्ध नहीं</string>
+<string name="auto_empty_playlists_title">कोई प्लेलिस्ट उपलब्ध नहीं</string>
 
     <string name="auto_empty_playlists_subtitle">अपना कनेक्शन जांचें और फिर से कोशिश करें</string>
 
@@ -1723,4 +1715,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">प्रॉक्सी सेटिंग्स</string>
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
+    <string name="persian">फ़ारसी</string>
+    <string name="swedish">स्वीडिश</string>
+
 </resources>

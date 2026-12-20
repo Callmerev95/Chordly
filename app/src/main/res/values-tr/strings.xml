@@ -1051,11 +1051,7 @@
 
 
 
-    <string name="auto_quick_picks">Hızlı seçimler</string>
-
-    <string name="auto_recents">Son dinlenenler</string>
-
-    <string name="auto_liked">Beğenilen şarkılar</string>
+<string name="auto_liked">Beğenilen şarkılar</string>
 
     <string name="auto_login_title">Telefonunuzda YouTube\'a giriş yapın</string>
 
@@ -1065,11 +1061,7 @@
 
     <string name="auto_empty_recents_subtitle">Çaldığınız şarkılar burada görünür</string>
 
-    <string name="auto_empty_quick_picks_title">Öneri yok</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
-
-    <string name="auto_empty_playlists_title">Kullanılabilir çalma listesi yok</string>
+<string name="auto_empty_playlists_title">Kullanılabilir çalma listesi yok</string>
 
     <string name="auto_empty_playlists_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
 
@@ -1680,4 +1672,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Proxy ayarları</string>
     <string name="source_proxy_test">Bu kaynağın proxy\'sini test et</string>
+    <string name="persian">Farsça</string>
+    <string name="swedish">İsveççe</string>
+
 </resources>

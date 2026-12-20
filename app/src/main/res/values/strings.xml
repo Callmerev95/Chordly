@@ -53,16 +53,12 @@
     <string name="more">More</string>
     <string name="lyrics_offset">Lyrics offset</string>
     <string name="automix_overview">Automix overview</string>
-    <string name="auto_quick_picks">Quick picks</string>
-    <string name="auto_recents">Recent</string>
-    <string name="auto_liked">Liked songs</string>
+<string name="auto_liked">Liked songs</string>
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
     <string name="auto_login_subtitle">Open Chordly on your phone to sign in</string>
     <string name="auto_empty_recents_title">No recent songs</string>
     <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-    <string name="auto_empty_playlists_title">No playlists available</string>
+<string name="auto_empty_playlists_title">No playlists available</string>
     <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
     <string name="auto_empty_liked_title">No liked songs</string>
     <string name="auto_empty_liked_subtitle">Songs you like will appear here</string>
@@ -256,6 +252,7 @@
     <string name="turkish">Turkish</string>
     <string name="thai">Thai</string>
     <string name="korean">Korean</string>
+    <string name="persian">Persian</string>
     <string name="show_all">Show all</string>
     <string name="grid_view">Grid</string>
     <string name="list_view">List</string>
@@ -1121,6 +1118,7 @@
     <string name="listen_together_top_bar_fallback">Fallback · %1$s</string>
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="swedish">Swedish</string>
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
     <string name="keep_screen_on">Keep screen on</string>

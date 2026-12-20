@@ -1124,11 +1124,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">Понравившиеся треки</string>
+<string name="auto_liked">Понравившиеся треки</string>
 
     <string name="auto_login_title">Войдите в YouTube на телефоне</string>
 
@@ -1138,11 +1134,7 @@
 
     <string name="auto_empty_recents_subtitle">Здесь появятся треки, которые вы слушаете</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">Нет доступных плейлистов</string>
+<string name="auto_empty_playlists_title">Нет доступных плейлистов</string>
 
     <string name="auto_empty_playlists_subtitle">Проверьте подключение и повторите попытку</string>
 
@@ -1765,4 +1757,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Настройки прокси</string>
     <string name="source_proxy_test">Проверить прокси этого источника</string>
+    <string name="persian">Персидский</string>
+    <string name="swedish">Шведский</string>
+
 </resources>

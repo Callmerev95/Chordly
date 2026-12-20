@@ -1076,11 +1076,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">高く評価した曲</string>
+<string name="auto_liked">高く評価した曲</string>
 
     <string name="auto_login_title">スマートフォンで YouTube にログイン</string>
 
@@ -1090,11 +1086,7 @@
 
     <string name="auto_empty_recents_subtitle">再生した曲がここに表示されます</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">プレイリストがありません</string>
+<string name="auto_empty_playlists_title">プレイリストがありません</string>
 
     <string name="auto_empty_playlists_subtitle">接続を確認して、もう一度お試しください</string>
 
@@ -1696,4 +1688,7 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">プロキシ設定</string>
     <string name="source_proxy_test">このソースのプロキシをテスト</string>
+    <string name="persian">ペルシア語</string>
+    <string name="swedish">スウェーデン語</string>
+
 </resources>

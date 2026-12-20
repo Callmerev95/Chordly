@@ -845,11 +845,7 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
-
-    <string name="auto_recents">Recent</string>
-
-    <string name="auto_liked">Bài hát đã thích</string>
+<string name="auto_liked">Bài hát đã thích</string>
 
     <string name="auto_login_title">Đăng nhập YouTube trên điện thoại</string>
 
@@ -859,11 +855,7 @@
 
     <string name="auto_empty_recents_subtitle">Các bài hát bạn phát sẽ xuất hiện ở đây</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
-
-    <string name="auto_empty_playlists_title">Không có danh sách phát</string>
+<string name="auto_empty_playlists_title">Không có danh sách phát</string>
 
     <string name="auto_empty_playlists_subtitle">Kiểm tra kết nối rồi thử lại</string>
 
@@ -1637,4 +1629,6 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Cài đặt proxy</string>
     <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
+    <string name="persian">Tiếng Ba Tư</string>
+    <string name="swedish">Tiếng Thụy Điển</string>
 </resources>
