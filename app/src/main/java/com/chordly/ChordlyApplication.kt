@@ -1,6 +1,7 @@
 package com.chordly
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -24,6 +25,7 @@ import com.chordly.data.Http
 import com.chordly.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.chordly.ui.player.AndroidPlayerHost
+import com.chordly.ui.player.MusicVideoEngine
 import com.chordly.ui.player.PlayerPlatform
 import com.chordly.data.canvas.CanvasCache
 import com.chordly.data.smb.SmbCoverFetcher
@@ -323,6 +325,15 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
             .crossfade(200)
             .allowHardware(!emulatedGpu)
             .build()
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            SingletonImageLoader.get(this).memoryCache?.clear()
+            MusicVideoEngine.trimMemory()
+        }
+    }
 
     /**
      * Whether graphics here go through an emulator's GL translator rather than
