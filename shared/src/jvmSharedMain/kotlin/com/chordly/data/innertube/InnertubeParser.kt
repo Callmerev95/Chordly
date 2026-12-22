@@ -9,6 +9,7 @@ import com.chordly.data.model.ArtistRef
 import com.chordly.data.model.completeArtistCredits
 import com.chordly.data.model.BrowseItem
 import com.chordly.data.model.BrowseType
+import com.chordly.data.model.HomeChip
 import com.chordly.data.model.HomeShelf
 import com.chordly.data.model.LibraryState
 import com.chordly.data.model.LikeStatus
@@ -219,6 +220,29 @@ object InnertubeParser {
                 ?: section.o("musicShelfRenderer")?.let(::plainShelf)
         }
     }
+
+    /**
+     * The chips across the top of Home. Each one's navigation endpoint is
+     * FEmusic_home again, with the params that narrow it to that chip. A
+     * chip's own feed lists the same chips, with that one selected; its
+     * navigation endpoint then holds the selected params rather than the
+     * plain-home ones, so callers keep the list from the unfiltered page.
+     */
+    fun parseHomeChips(response: JsonObject): List<HomeChip> =
+        response.o("contents")
+            .o("singleColumnBrowseResultsRenderer").a("tabs")?.firstOrNull()
+            .o("tabRenderer").o("content").o("sectionListRenderer")
+            .o("header").o("chipCloudRenderer").a("chips")
+            .orEmpty()
+            .mapNotNull { chip ->
+                val renderer = chip.o("chipCloudChipRenderer") ?: return@mapNotNull null
+                val endpoint = renderer.o("navigationEndpoint").o("browseEndpoint") ?: return@mapNotNull null
+                if (endpoint.s("browseId") != "FEmusic_home") return@mapNotNull null
+                val params = endpoint.s("params")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = renderer.o("text").runs().trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                HomeChip(title, params)
+            }
+            .distinctBy { it.title }
 
     /**
      * The Moods & genres browse page is a set of navigation-button grids, not
@@ -786,6 +810,7 @@ object InnertubeParser {
             // episode, whose art is a widescreen still too: it is listened to,
             // and a "video" is dropped from the All tab's results.
             isVideo = !episode && (rowType == "video" || thumbnails.isNotSquare()),
+            isPodcast = episode,
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -828,7 +853,9 @@ object InnertubeParser {
                 renderer.o("playbackProgress").o("musicPlaybackProgressRenderer")
                     .o("durationText").runs(),
             ),
+            isPodcast = true,
             isExplicit = renderer.hasExplicitBadge(),
+            feedbackToken = extractFeedbackToken(renderer),
         )
     }
 
@@ -1314,6 +1341,7 @@ object InnertubeParser {
             .o("watchEndpointMusicConfig").s("musicVideoType")
 
     private const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
+    private const val MUSIC_VIDEO_TYPE_PODCAST_EPISODE = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
 
     /**
      * Tracks of a watch queue (`next` response) — the AutoPlay radio mix.
@@ -1379,6 +1407,7 @@ object InnertubeParser {
             // A catalogue track is credited "Artist • Album • Year"; the
             // matching music video is "Artist • 417M views • 2.4M likes".
             isVideo = byline.any { it.contains("views", ignoreCase = true) },
+            isPodcast = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
             isExplicit = renderer.hasExplicitBadge(),
         )
     }
@@ -1438,20 +1467,53 @@ object InnertubeParser {
 
     /**
      * The "Remove from history" feedback token on a history row's menu, or
-     * null. The same plain menu items also carry other feedback actions —
-     * "Don't recommend this", for one — so only the item wearing the DELETE
-     * icon is taken; sending a stranger's token would quietly do something
-     * else to the account.
+     * null. Only accepts items with icon type REMOVE_FROM_HISTORY or DELETE.
      */
-    private fun extractFeedbackToken(renderer: JsonObject): String? =
-        renderer.o("menu")
-            ?.o("menuRenderer")
-            ?.a("items")
-            ?.firstNotNullOfOrNull { item ->
-                val service = item.o("menuServiceItemRenderer") ?: return@firstNotNullOfOrNull null
-                if (service.o("icon")?.s("iconType") != "DELETE") return@firstNotNullOfOrNull null
-                service.o("serviceEndpoint")?.o("feedbackEndpoint")?.s("feedbackToken")
+    private fun extractFeedbackToken(renderer: JsonObject): String? {
+        val items = renderer.o("menu")?.o("menuRenderer")?.a("items") ?: return null
+
+        for (item in items) {
+            val rendererKey = (item as? JsonObject)?.keys?.firstOrNull() ?: continue
+            // Skip toggle items (like, dislike, library add/remove, etc.)
+            if (rendererKey == "toggleMenuServiceItemRenderer") continue
+
+            val service = item.o("menuServiceItemRenderer") ?: continue
+
+            // Check icon type — accept both the old DELETE and the current REMOVE_FROM_HISTORY.
+            val iconType = service.o("icon")?.s("iconType")
+                ?: service.o("defaultIcon")?.s("iconType")
+            if (iconType != "DELETE" && iconType != "REMOVE_FROM_HISTORY") continue
+
+            // Find the token at any depth inside this item's subtree.
+            return findFeedbackTokenInSubtree(service)
+        }
+
+        return null
+    }
+
+    /**
+     * Search [root]'s subtree for a `feedbackEndpoint.feedbackToken` string
+     * at any depth. JSON trees have no cycles, so unbounded recursion is safe.
+     */
+    private fun findFeedbackTokenInSubtree(root: JsonElement?): String? {
+        if (root == null) return null
+        if (root is JsonObject) {
+            val fe = root["feedbackEndpoint"] as? JsonObject ?: let {
+                for (value in root.values) {
+                    findFeedbackTokenInSubtree(value)?.let { return it }
+                }
+                return null
             }
+            val token = fe["feedbackToken"] as? JsonPrimitive ?: return null
+            return token.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+        if (root is JsonArray) {
+            for (element in root) {
+                findFeedbackTokenInSubtree(element)?.let { return it }
+            }
+        }
+        return null
+    }
 
     /**
      * The account's own state for one track, read off the watch queue's row

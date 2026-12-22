@@ -1,5 +1,6 @@
 package com.chordly
 
+import com.chordly.data.settings.AppSettings
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,5 +66,12 @@ class CredentialBackupPolicyTest {
         listOf("backup_rules.xml", "data_extraction_rules.xml").forEach { file ->
             assertFalse("chordly_settings.xml must stay in $file", rules(file).contains("chordly_settings.xml"))
         }
+    }
+
+    @Test
+    fun `resonance api key is excluded from preference exports as a secret`() {
+        assertTrue(AppSettings.isSecretSetting("resonance_api_key"))
+        assertFalse(AppSettings.isSecretSetting("resonance_server"))
+        assertFalse(AppSettings.isSecretSetting("resonance_username"))
     }
 }

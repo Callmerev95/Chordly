@@ -97,11 +97,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * an uncached track a megabyte fetched over the same connection the party's
      * own sync is sharing.
      *
+     * Karaoke holds the mix the same way, and its own stem model needs every bit of
+     * the CPU it can get to stay ahead of playback; a pass running beside it would
+     * make it fall behind for a transition that cannot happen either.
+     *
      * Read fresh at every entry point and between the stages of a pass in
      * flight, rather than latched when the party starts, so joining one stops
      * the work already running instead of only the work not yet queued.
      */
-    private val stopped: Boolean get() = ListenTogether.state.value.inParty
+    private val stopped: Boolean
+        get() = ListenTogether.state.value.inParty || AppSettings.karaokeEnabled.value
 
     /** The last thermal status the system reported; see [overheated]. */
     @Volatile private var thermalStatus = 0
@@ -142,7 +147,18 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private val resolver by lazy { context.contentResolver }
 
-    private val results = ConcurrentHashMap<String, TrackAnalysis>()
+    /** Tracks already looked for on disk this session; see [restoreOnce]. */
+    private val restoreAttempted = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Kept bounded: one finished track is tens of kilobytes of curves, and a
+     * long AutoMix session used to keep every track it ever measured in memory.
+     * Evicting a result only sends the next request back to [store] on disk.
+     */
+    private val results = BoundedLruCache<String, TrackAnalysis>(MAX_ANALYSIS_RESULTS) { evicted ->
+        restoreAttempted.remove(evicted)
+    }
+
     private val running = ConcurrentHashMap.newKeySet<String>()
     private val sourceAnalysisUris = ConcurrentHashMap<String, Uri>()
     private val sourceResolutions = ConcurrentHashMap.newKeySet<String>()
@@ -181,9 +197,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private val shortDecodes = ConcurrentHashMap<String, Int>()
 
-    /** Tracks already looked for on disk this session; see [restoreOnce]. */
-    private val restoreAttempted = ConcurrentHashMap.newKeySet<String>()
-
     /** Results that survive the process, so a track is measured once and stays measured. */
     private val store = AnalysisStore { context.filesDir }
 
@@ -221,6 +234,37 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val discarded = ConcurrentHashMap<String, Int>()
 
     private fun discardsOf(key: String): Int = discarded[key] ?: 0
+
+    private fun <K> MutableSet<K>.trimTo(max: Int) {
+        val over = size - max
+        if (over <= 0) return
+        take(over).forEach(::remove)
+    }
+
+    private fun <K, V> MutableMap<K, V>.trimTo(max: Int) {
+        val over = size - max
+        if (over <= 0) return
+        keys.take(over).forEach(::remove)
+    }
+
+    /**
+     * Keeps the per-track bookkeeping from growing for the life of a long
+     * playback session. These are small keys and counters, but they were keyed
+     * by every track the queue ever touched.
+     */
+    private fun trimBookkeeping() {
+        sourceAnalysisUris.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        sourceResolutions.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        sourceResolutionAttempted.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        provisional.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        headAttempts.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        headSkipLogged.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        shortDecodes.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        restoreAttempted.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        badRenditions.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        triedRenditions.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+        discarded.trimTo(MAX_ANALYSIS_BOOKKEEPING)
+    }
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "chordly-smart-analysis").apply {
@@ -295,6 +339,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     fun request(trackId: String, uri: Uri, durationSeconds: Double) {
         if (trackId.isBlank()) return
+        trimBookkeeping()
         // Before anything else this would spend: [analysisUriFor] alone can put
         // a catalogue match on the network for a track the party will never
         // mix. See [stopped].
@@ -1542,6 +1587,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     fun release() {
         executor.shutdownNow()
         sourceResolutionScope.cancel()
+        results.clear()
         sourceAnalysisUris.clear()
         sourceResolutions.clear()
         sourceResolutionAttempted.clear()
@@ -1559,6 +1605,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     private companion object {
         const val TAG = "ChordlyTrackAnalyzer"
+
+        /** Bound for AutoMix results held in memory; the rest stay in [AnalysisStore]. */
+        const val MAX_ANALYSIS_RESULTS = 120
+
+        /** Bound for per-track bookkeeping that used to live for the whole session. */
+        const val MAX_ANALYSIS_BOOKKEEPING = 512
 
         /**
          * What an unmeasured instant reads as. Below the policy's VOCAL_ACTIVE_THRESHOLD by

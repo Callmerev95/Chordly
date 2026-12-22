@@ -30,12 +30,14 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.metrolist.innertubex.extraction.StreamResolveException
 import com.chordly.data.Http
 import com.chordly.data.TrackLog
 import com.chordly.data.innertube.InnerTubeXResolver
+import com.chordly.data.innertube.StreamResolver
 import com.chordly.playback.MusicOnlyPlayback
 import com.chordly.data.model.Song
 import com.chordly.data.settings.AppSettings
@@ -54,8 +56,42 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** Miniplayer is a 60×34 pill: 144p keeps its picture cheap while only the pill is visible. */
+internal const val MINI_VIDEO_HEIGHT = 144
+private const val AUTO_HEIGHT = 1080
+private const val METERED_HEIGHT = 480
+
+/** Video is picture-only and never needs an audio-sized read-ahead buffer. */
+private const val VIDEO_MIN_BUFFER_MS = 2_000
+private const val VIDEO_MAX_BUFFER_MS = 12_000
+private const val VIDEO_PLAY_BUFFER_MS = 500
+private const val VIDEO_REBUFFER_BUFFER_MS = 1_000
+
+internal fun musicVideoCap(
+    held: Int?,
+    metered: Boolean,
+    stepDown: Boolean,
+    miniOnly: Boolean,
+): Int {
+    if (miniOnly) return MINI_VIDEO_HEIGHT
+    val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
+    val requested = held ?: return auto
+    return if (stepDown) minOf(requested, AUTO_HEIGHT) else requested
+}
+
+internal fun musicVideoNeedsReload(
+    loadedId: String?,
+    loadedMini: Boolean?,
+    videoId: String,
+    miniOnly: Boolean,
+): Boolean = loadedId != videoId || loadedMini != miniOnly
 
 /**
  * A music video's picture, the way the web player's videoDeck plays one: a
@@ -105,8 +141,12 @@ object MusicVideoEngine {
     /** The surface in front: the highest priority, the latest of equals. */
     private fun top(): TextureView? = surfaces.lastOrNull { s -> surfaces.none { it.priority > s.priority } }?.view
 
+    /** Only the mini player's pill is holding the picture: full player has priority 1. */
+    private fun miniOnly(): Boolean = surfaces.isNotEmpty() && surfaces.none { it.priority > 0 }
+
     /** The video loaded (or loading) into [player]. */
     private var loadedId: String? = null
+    private var loadedMini: Boolean? = null
     private var loadJob: Job? = null
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
@@ -147,6 +187,11 @@ object MusicVideoEngine {
         }
         scope.launch {
             AppSettings.preferMusicOnly.drop(1).collect { refresh() }
+        }
+        scope.launch {
+            // A held video that found no audio version settles as itself
+            // without a media item change, so its picture is asked for here.
+            MusicOnlyPlayback.pictureChanges.drop(1).collect { refresh() }
         }
     }
 
@@ -290,10 +335,12 @@ object MusicVideoEngine {
             if (_frameOn.value === view) _frameOn.value = null
             val next = top()
             if (next != null) {
-                exo.setVideoTextureView(next)
+                val live = player ?: return@release
+                live.setVideoTextureView(next)
                 repaint()
+                refresh()
             } else {
-                exo.clearVideoTextureView(view)
+                player?.clearVideoTextureView(view)
                 releaseJob = scope.launch {
                     delay(RELEASE_GRACE_MS)
                     if (surfaces.isEmpty()) unload()
@@ -303,6 +350,17 @@ object MusicVideoEngine {
     }
 
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    VIDEO_MIN_BUFFER_MS,
+                    VIDEO_MAX_BUFFER_MS,
+                    VIDEO_PLAY_BUFFER_MS,
+                    VIDEO_REBUFFER_BUFFER_MS,
+                )
+                .setBackBuffer(0, false)
+                .build(),
+        )
         .build()
         .apply {
             volume = 0f
@@ -337,7 +395,7 @@ object MusicVideoEngine {
             if (surfaces.isNotEmpty() || wanted()?.videoId != loadedId) unload()
             return
         }
-        if (song.videoId == loadedId) {
+        if (!musicVideoNeedsReload(loadedId, loadedMini, song.videoId, miniOnly())) {
             startSync()
             return
         }
@@ -361,12 +419,13 @@ object MusicVideoEngine {
     }
 
     /** The height asked for: the held one, else what Auto opens at for this connection. */
-    private fun capFor(videoId: String): Int {
-        val metered = AppSettings.meteredConnection.value == true
-        val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
-        val held = _quality.value.held ?: return auto
-        return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
-    }
+    private fun capFor(videoId: String, mini: Boolean): Int =
+        musicVideoCap(
+            held = _quality.value.held,
+            metered = AppSettings.meteredConnection.value == true,
+            stepDown = videoId in stepDown,
+            miniOnly = mini,
+        )
 
     /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
     private fun isRefusal(error: PlaybackException): Boolean =
@@ -381,7 +440,105 @@ object MusicVideoEngine {
      * way from the start next time.
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
-        val skip = refused[videoId].orEmpty().toSet()
+        val refusedHere = refused[videoId].orEmpty()
+        return try {
+            withVisionOsFallback(videoId, cap, refusedHere - StreamResolver.NEWPIPE_VIDEO_PROFILE)
+        } catch (e: StreamResolveException) {
+            // Every client InnerTubeX may take a picture from was turned away.
+            // NewPipe asks with clients of its own; a video with no picture at
+            // all (NO_MUSIC_VIDEO), or one NewPipe's link was already refused
+            // for, keeps InnerTubeX's answer.
+            if (e.reason !in NEWPIPE_REASONS || StreamResolver.NEWPIPE_VIDEO_PROFILE in refusedHere) throw e
+            TrackLog.w(TAG, "video: InnerTubeX found no picture (${e.reason}); asking NewPipe", about = videoId)
+            val fallback = try {
+                StreamResolver.newPipeVideo(videoId, cap)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (n: Exception) {
+                TrackLog.w(TAG, "video: NewPipe found none either: ${n.javaClass.simpleName}: ${n.message}", about = videoId)
+                null
+            }
+            fallback ?: throw e
+        }
+    }
+
+    /**
+     * InnerTubeX's usual ask for the picture, with the visionOS client
+     * ([InnerTubeXResolver.VISIONOS_CLIENT]) as its fallback.
+     *
+     * A fallback that waits for the usual ask to give up starts late: when
+     * every video client is refused, InnerTubeX tries them signed in, then
+     * signed out, then embedded, and that took 16 seconds in a listener's log.
+     * So visionOS starts once the usual ask is [VISIONOS_DELAY_MS] in without a
+     * picture, or as soon as it fails, and the first picture either finds is
+     * shown. An answer that the video has no picture (a catalogue track's still
+     * cover) stands, and visionOS isn't asked again once its link was refused.
+     */
+    private suspend fun withVisionOsFallback(
+        videoId: String,
+        cap: Int,
+        skip: Set<String>,
+    ): InnerTubeXResolver.VideoStream? = coroutineScope {
+        val usual = async { attempt { innerTubeXPicture(videoId, cap, skip) } }
+        if (skip.any { it.startsWith(InnerTubeXResolver.VISIONOS_CLIENT) }) {
+            return@coroutineScope usual.await().getOrThrow()
+        }
+        val early = withTimeoutOrNull(VISIONOS_DELAY_MS) { usual.await() }
+        // Found, or found there is none: either way the usual answer stands.
+        if (early?.isSuccess == true) return@coroutineScope early.getOrThrow()
+
+        TrackLog.d(
+            TAG,
+            if (early == null) "video: nothing after ${VISIONOS_DELAY_MS}ms; asking visionOS alongside"
+            else "video: usual clients failed; asking visionOS",
+            about = videoId,
+        )
+        val vision = async {
+            attempt {
+                withContext(Dispatchers.IO) {
+                    InnerTubeXResolver.extractVideo(
+                        videoId, cap, skip, client = InnerTubeXResolver.VISIONOS_CLIENT,
+                    )
+                }
+            }
+        }
+        val usualFirst = early == null && select {
+            usual.onAwait { true }
+            vision.onAwait { false }
+        }
+        if (usualFirst) {
+            val result = usual.await()
+            if (result.isSuccess) {
+                vision.cancel()
+                return@coroutineScope result.getOrThrow()
+            }
+        }
+        // The usual ask failed, or visionOS answered first.
+        val found = vision.await().getOrNull()
+        if (found != null) {
+            usual.cancel()
+            TrackLog.d(TAG, "video: visionOS found the picture", about = videoId)
+            return@coroutineScope found
+        }
+        // visionOS had nothing: the usual ask's answer is the one to act on.
+        usual.await().getOrThrow()
+    }
+
+    /** [block]'s outcome, with cancellation still cancelling. */
+    private suspend inline fun <T> attempt(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+    private suspend fun innerTubeXPicture(
+        videoId: String,
+        cap: Int,
+        skip: Set<String>,
+    ): InnerTubeXResolver.VideoStream? {
         if (videoId !in ageGated) {
             val plain = try {
                 withContext(Dispatchers.IO) { InnerTubeXResolver.extractVideo(videoId, cap, skip) }
@@ -398,9 +555,11 @@ object MusicVideoEngine {
     }
 
     private fun load(videoId: String) {
-        unload()
+        stopLoaded()
         loadedId = videoId
-        val cap = capFor(videoId)
+        val mini = miniOnly()
+        loadedMini = mini
+        val cap = capFor(videoId, mini)
         loadedCap = cap
         loadJob = scope.launch {
             val stream = try {
@@ -458,12 +617,13 @@ object MusicVideoEngine {
         return stream
     }
 
-    private fun unload() {
+    private fun stopLoaded() {
         loadJob?.cancel()
         loadJob = null
         syncJob?.cancel()
         syncJob = null
         loadedId = null
+        loadedMini = null
         loadedProfile = null
         _shownVideoId.value = null
         _frameOn.value = null
@@ -472,7 +632,40 @@ object MusicVideoEngine {
             it.stop()
             it.clearMediaItems()
         }
-        while (streams.size > 8) streams.remove(streams.keys.first())
+    }
+
+    private fun <K> MutableSet<K>.trimTo(max: Int) {
+        val over = size - max
+        if (over <= 0) return
+        take(over).forEach(::remove)
+    }
+
+    private fun <K, V> MutableMap<K, V>.trimTo(max: Int) {
+        val over = size - max
+        if (over <= 0) return
+        keys.take(over).forEach(::remove)
+    }
+
+    private fun trimCaches() {
+        while (streams.size > MAX_CACHED_STREAMS) streams.remove(streams.keys.first())
+        noPicture.trimTo(MAX_VIDEO_VERDICTS)
+        ageGated.trimTo(MAX_VIDEO_VERDICTS)
+        refused.trimTo(MAX_VIDEO_VERDICTS)
+        stepDown.trimTo(MAX_VIDEO_VERDICTS)
+    }
+
+    /** Releases decoder and cached verdicts under system memory pressure. Main thread. */
+    fun trimMemory() {
+        if (surfaces.isEmpty()) unload() else trimCaches()
+    }
+
+    private fun unload() {
+        stopLoaded()
+        if (surfaces.isEmpty()) {
+            player?.release()
+            player = null
+        }
+        trimCaches()
     }
 
     private fun startSync() {
@@ -527,9 +720,11 @@ object MusicVideoEngine {
     /** Narrower than this is a cover held still, not a picture worth showing. */
     private const val MIN_VIDEO_ASPECT = 1.2f
 
-    /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
-    private const val AUTO_HEIGHT = 1080
-    private const val METERED_HEIGHT = 480
+    /** Kept small: resolved URLs are only useful for the next rewind/reopen. */
+    private const val MAX_CACHED_STREAMS = 4
+
+    private const val MAX_VIDEO_VERDICTS = 64
+
     private const val KEY_QUALITY = "quality"
 
     /** The same as the audio's: googlevideo's ways of refusing a URL. */
@@ -546,6 +741,25 @@ object MusicVideoEngine {
     private val ESCALATED_REASONS = setOf(
         StreamResolveException.Reason.AGE_RESTRICTED,
         StreamResolveException.Reason.NO_PLAYABLE_STREAM,
+    )
+
+    /**
+     * How long the usual picture ask has before visionOS starts beside it.
+     * A working one answers in well under a second, PO token included.
+     */
+    private const val VISIONOS_DELAY_MS = 2_000L
+
+    /**
+     * What InnerTubeX fails with when its video clients were turned away rather
+     * than the video having no picture: worth NewPipe's second opinion. Not the
+     * age gate, which NewPipe can't pass signed out, nor a network failure,
+     * which would fail NewPipe the same way.
+     */
+    private val NEWPIPE_REASONS = setOf(
+        StreamResolveException.Reason.UNAVAILABLE,
+        StreamResolveException.Reason.NO_PLAYABLE_STREAM,
+        StreamResolveException.Reason.EXPLICIT_UNSUPPORTED,
+        StreamResolveException.Reason.UNKNOWN,
     )
 }
 

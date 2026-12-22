@@ -75,10 +75,16 @@ class LocaleStringsTest(private val tag: String) {
         val localeFile = File(resDir, "values-$qualifier/strings.xml")
         assertTrue("values-$qualifier/strings.xml must exist (for language tag $tag)", localeFile.exists())
 
-        val missingKeys = baseKeys - translatableKeys(parse(localeFile))
+        val localeKeys = translatableKeys(parse(localeFile))
+        val missingKeys = baseKeys - localeKeys
         assertTrue(
             "values-$qualifier/strings.xml (language $tag) is missing ${missingKeys.size} keys from values/strings.xml: $missingKeys",
             missingKeys.isEmpty(),
+        )
+        val orphanKeys = localeKeys - baseKeys
+        assertTrue(
+            "values-$qualifier/strings.xml (language $tag) has ${orphanKeys.size} orphan keys: $orphanKeys",
+            orphanKeys.isEmpty(),
         )
     }
 }

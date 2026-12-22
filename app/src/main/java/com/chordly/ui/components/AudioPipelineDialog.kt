@@ -67,6 +67,7 @@ import com.chordly.data.settings.AppSettings
 import com.chordly.playback.AudioOutputStatus
 import com.chordly.playback.AudioRouting
 import com.chordly.playback.audio.LosslessOutput
+import com.chordly.playback.audio.bluetooth.CodecSettings
 import com.chordly.playback.audio.bitperfect.BitPerfectOutput
 import com.chordly.playback.dsd.DsdFilter
 import com.chordly.playback.dsd.DsdFormat
@@ -180,6 +181,7 @@ fun AudioPipelineDialog(
 ) {
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
+    val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
     val bitPerfect by BitPerfectOutput.status.collectAsStateWithLifecycle()
 
     val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
@@ -554,6 +556,10 @@ fun AudioPipelineDialog(
                         bt.sampleRateHz?.let { PipelineRow("Codec Sample Rate", rateText(it)) }
                         PipelineRow("Codec Bitrate", bt.bitrateLabel)
                         bt.mode?.let { PipelineRow("Codec Mode", it) }
+                        val better = losslessOutput.betterBluetoothCodec
+                        if (better != null && bt.hasNamedCodec) {
+                            CodecUpgradeNote(current = bt.codecName, better = better)
+                        }
                     } else {
                         PipelineRow("Codec", "System Managed")
                     }
@@ -951,6 +957,40 @@ internal fun PipelineDoneAction(label: String, onClick: () -> Unit) {
                 fontWeight = FontWeight.W600,
             ),
             color = Color.White,
+        )
+    }
+}
+
+@Composable
+private fun CodecUpgradeNote(current: String, better: String) {
+    val context = LocalContext.current
+    val developerOptions = remember { CodecSettings.developerOptionsEnabled(context) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp)
+            .clickable { CodecSettings.open(context) },
+    ) {
+        Text(
+            text = stringResource(R.string.bt_codec_upgrade_title, better),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF64B5F6),
+            ),
+        )
+        Text(
+            text = stringResource(
+                if (developerOptions) R.string.bt_codec_upgrade_detail else R.string.bt_codec_upgrade_detail_enable,
+                better,
+                current,
+            ),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                color = Color.White.copy(alpha = 0.72f),
+            ),
         )
     }
 }

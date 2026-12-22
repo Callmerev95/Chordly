@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.chordly.data.listentogether.ServerConnectionState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -125,6 +126,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,6 +144,9 @@ import com.chordly.data.NerdStats
 import com.chordly.data.TrackLog
 import com.chordly.data.innertube.InnertubeParser
 import com.chordly.data.model.BrowseType
+import com.chordly.data.model.HomeChip
+import com.chordly.data.model.HomeLayout
+import com.chordly.data.model.HomeSectionPref
 import com.chordly.data.model.HomeShelf
 import com.chordly.data.model.LikeStatus
 import com.chordly.data.model.PlaybackSourceType
@@ -194,7 +199,10 @@ import com.chordly.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.chordly.ui.screens.ListenTogetherScreen
 import com.chordly.ui.screens.PartyServerEditor
 import com.chordly.ui.screens.SignatureApiEditor
+import com.chordly.ui.components.GlobalProxyEditorAlert
+import com.chordly.ui.components.SourceProxyEditorAlert
 import com.chordly.ui.screens.SettingsScreen
+import com.chordly.ui.screens.isSpeedDialSource
 import com.chordly.ui.screens.SourceEditorAlert
 import com.chordly.ui.screens.SourcesScreen
 import com.chordly.data.sources.TrackMatcher
@@ -292,6 +300,7 @@ import com.chordly.data.sources.SourceKind
 import com.chordly.data.sources.SourceRegistry
 import com.chordly.ui.components.ChoiceAlert
 import com.chordly.ui.components.ListenBrainzTokenAlert
+import com.chordly.ui.components.ResonanceLoginDialog
 import com.chordly.ui.components.MiniPlayer
 import com.chordly.ui.components.QueueActionNotice
 import com.chordly.ui.components.QueueActionNoticeHost
@@ -308,6 +317,7 @@ import com.chordly.ui.components.topBarContentPadding
 import com.chordly.ui.components.topBarHeight
 import com.chordly.ui.components.AppLanguageDialog
 import com.chordly.ui.components.TranslationLanguageDialog
+import com.chordly.ui.components.HomeLayoutDialog
 import com.chordly.ui.components.LyricsSourcesDialog
 import com.chordly.ui.components.ServerEditorHost
 import com.chordly.ui.components.UpdateAvailableDialog
@@ -322,7 +332,9 @@ import com.chordly.data.model.TopPickKind
 import com.chordly.data.model.TopPickMood
 import com.chordly.ui.screens.MoodGridPage
 import com.chordly.ui.player.NowPlayingScreen
+import com.chordly.ui.player.QueueAutoMixPill
 import com.chordly.ui.player.QueueBulkAction
+import com.chordly.playback.audio.bitperfect.BitPerfectOutput
 import kotlinx.coroutines.CompletableDeferred
 import com.chordly.ui.player.MixViewRequest
 import com.chordly.ui.player.MusicVideoEngine
@@ -425,6 +437,16 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
     val rest = page.iterator()
     return shown.all { key -> rest.asSequence().any { it == key } }
 }
+
+/**
+ * The tracks a release page's own menu can act on as they stand: all of them
+ * once the page has loaded its last page, none while a continuation is still
+ * to come. None makes the menu fetch the whole list itself, so Download, Play
+ * Next and Add to Queue never stop at however far the page had scrolled in
+ * (#1178).
+ */
+internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+    if (continuation == null) songs else emptyList()
 
 
 class MainActivity : AppCompatActivity() {
@@ -684,6 +706,8 @@ private fun ChordlyApp(
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
     var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
+    var editingSourceProxy by remember { mutableStateOf<SourceConfig?>(null) }
+    var showProxyEditor by remember { mutableStateOf(false) }
     var choosingSourceQuality by remember { mutableStateOf<SourceConfig?>(null) }
     /** An addon whose "Outdated addon" line was tapped; see [SourceConfig.needsAddonUpdate]. */
     var explainingOutdatedAddon by remember { mutableStateOf<SourceConfig?>(null) }
@@ -702,11 +726,13 @@ private fun ChordlyApp(
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
+    var showHomeLayoutEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
+    var showResonanceLogin by remember { mutableStateOf(false) }
     var showWebDavEditor by remember { mutableStateOf(false) }
     var showSmbEditor by remember { mutableStateOf(false) }
     // Discord Rich Presence: its own page under Account & integrations (a
@@ -898,6 +924,7 @@ private fun ChordlyApp(
         }
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
+    val homeChipUi = rememberHomeChipUiState(viewModel, hideHomeVideos)
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
@@ -919,11 +946,9 @@ private fun ChordlyApp(
 
     fun dismissUpdateDialog() {
         showUpdateDialog = false
-        AppUpdateChecker.onDialogDismissed(context)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        AppUpdateChecker.syncDownloadStatus(context)
         if (onboardingComplete) AppUpdateChecker.recheckIfStale(context)
     }
 
@@ -945,12 +970,7 @@ private fun ChordlyApp(
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
-    val addonCeiling = AppSettings.ceilingFor(
-        wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
-        cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
-        metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
-        override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
-    )
+    val addonCeiling = collectAddonCeiling()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2546,13 +2566,14 @@ private fun ChordlyApp(
     // to read the same source the page does or the bars stay the YouTube photo's
     // colour while the page beneath them has moved on.
     val appleArtVersion by AppleArtistArtRepository.updates.collectAsStateWithLifecycle()
+    val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     val detailApple = remember(topDetail?.browseId, topDetail?.type, appleArtVersion) {
         topDetail?.takeIf { it.type == BrowseType.ARTIST }
             ?.let { AppleArtistArtRepository.cached(it.browseId) }
     }
     val detailPalette = rememberArtworkPalette(
         imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
-        keyColors = detailApple?.keyColors(),
+        keyColors = if (disableArtistVideo) detailApple?.stillKeyColors else detailApple?.keyColors(),
     )
 
     // One set of numbers for the cards, the page, the stories and the shared
@@ -2725,6 +2746,8 @@ private fun ChordlyApp(
             hasPrevious = player.hasPrevious,
             hasNext = player.hasNext,
             repeatMode = player.repeatMode,
+            queueRepeatMode = player.queueRepeatMode,
+            queuePresentationPending = player.queuePresentationPending,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
@@ -2733,7 +2756,7 @@ private fun ChordlyApp(
             // The service owns both the queue and the Shuffle state. Keeping
             // the toggle on that side prevents the UI from changing the icon
             // before its asynchronous reorder command has actually landed.
-            onToggleShuffle = { controller?.toggleShuffle() },
+            onToggleShuffle = { if (!refusedByHost()) controller?.toggleShuffle() },
             onCycleRepeat = {
                 controller?.let {
                     val next = when (it.repeatMode) {
@@ -2754,7 +2777,21 @@ private fun ChordlyApp(
             onToggleAutoplay = {
                 // PlaybackService owns the setting and queue extension so
                 // this path and the notification use exactly one loader.
-                controller?.toggleAutoplay()
+                if (!refusedByHost()) controller?.toggleAutoplay()
+            },
+            queueAutoMixControl = { pillModifier ->
+                val autoMix by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+                val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
+                QueueAutoMixPill(
+                    checked = autoMix,
+                    enabled = !bitPerfectReady,
+                    onToggle = {
+                        if (!BitPerfectOutput.ready.value) {
+                            AppSettings.setSmartFadeEnabled(!AppSettings.smartFadeEnabled.value)
+                        }
+                    },
+                    modifier = pillModifier,
+                )
             },
             onJumpTo = { index ->
                 controller?.let { c ->
@@ -2996,6 +3033,7 @@ private fun ChordlyApp(
         BackHandler(enabled = showUpdateDialog) { dismissUpdateDialog() }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
+        BackHandler(enabled = showResonanceLogin) { showResonanceLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
         BackHandler(enabled = editingSource != null) { editingSource = null }
         BackHandler(enabled = choosingSourceQuality != null) { choosingSourceQuality = null }
@@ -3012,6 +3050,10 @@ private fun ChordlyApp(
         // Everything a page's menu floats over, and so what [pageBackdrop]
         // takes its still of; the menus themselves are drawn outside it. On the
         // window's background, which the pages don't paint: see `paintBackdrop`.
+        // In a scope of its own, which is also a method of its own: inline as Row
+        // and Box are, this page area inlined into ChordlyApp put its bytecode
+        // past the JVM's 64KB method limit ("Method too large") under Kotlin 2.4.
+        Isolated {
         Row(
             Modifier
                 .fillMaxSize()
@@ -3222,6 +3264,7 @@ private fun ChordlyApp(
                                 onSignOut = { viewModel.signOut() },
                                 onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                 onOpenLastfmLogin = { showLastfmLogin = true },
+                                onOpenResonanceLogin = { showResonanceLogin = true },
                                 onOpenDiscord = { navigator.push(AppRoute.Discord) },
                                 onOpenSpotify = { navigator.push(AppRoute.Spotify) },
                                 contentPadding = listPadding,
@@ -3231,6 +3274,7 @@ private fun ChordlyApp(
                                 contentPadding = listPadding,
                                 onEditSource = { editingSource = it },
                                 onChooseSourceQuality = { choosingSourceQuality = it },
+                                onEditSourceProxy = { editingSourceProxy = it },
                                 onExplainOutdatedAddon = { explainingOutdatedAddon = it },
                                 onEditWebDav = { showWebDavEditor = true },
                                 onEditSmb = { showSmbEditor = true },
@@ -3313,6 +3357,7 @@ private fun ChordlyApp(
                                 },
                                 onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                 onLyricsSources = { showLyricsSources = true },
+                                onCustomizeHome = { showHomeLayoutEditor = true },
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
@@ -3320,6 +3365,7 @@ private fun ChordlyApp(
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
+                                onEditProxy = { showProxyEditor = true },
                                 onConfirmBitPerfect = { confirmBitPerfect = it },
                                 onConfirmFixedVolume = { confirmFixedVolume = true },
                                 contentPadding = listPadding,
@@ -3571,7 +3617,7 @@ private fun ChordlyApp(
                             )
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                             TAB_HOME -> HomeScreen(
-                                state = visibleHomeState,
+                                state = if (homeChipUi.selectedChip != null) homeChipUi.chipFeed else visibleHomeState,
                                 listState = homeListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
@@ -3598,13 +3644,22 @@ private fun ChordlyApp(
                                     }
                                 },
                                 onItemLongPress = onShelfLongPress,
-                                onRetry = viewModel::loadHome,
+                                onRetry = {
+                                    homeChipUi.selectedChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
+                                },
                                 refreshing = MainViewModel.Feed.HOME in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                                 pullState = homePull,
                                 contentPadding = listPadding,
-                                onLoadMore = viewModel::loadMoreHome,
-                                loadingMore = homeLoadingMore,
+                                onLoadMore = if (homeChipUi.selectedChip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
+                                loadingMore = if (homeChipUi.selectedChip != null) homeChipUi.loadingMore else homeLoadingMore,
+                                chips = homeChipUi.chips,
+                                selectedChip = homeChipUi.selectedChip,
+                                onChipSelect = if (homeChipUi.hideHomeChips) null else { chip ->
+                                    viewModel.selectHomeChip(chip)
+                                    // The chip row is at the head of the feed; a new feed starts there.
+                                    scope.launch { homeListState.scrollToItem(0) }
+                                },
                                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                 topPicks = topPicks,
                                 topPicksLoading = topPicksLoading,
@@ -3615,6 +3670,7 @@ private fun ChordlyApp(
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                homeLayout = homeChipUi.homeLayout,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -4156,18 +4212,10 @@ private fun ChordlyApp(
                         // be mistaken for a per-page action — Home, at rest.
                         if (route == null && detail == null && selectedTab == TAB_HOME) {
                             updateNotice?.let { update ->
-                                IconButton(onClick = { showUpdateDialog = true }) {
-                                    Icon(
-                                        // An arrow rising out of a bar, not the
-                                        // little phone-with-an-arrow: at 24dp the
-                                        // handset outline is mush, and the glyph
-                                        // has to read as "newer version" rather
-                                        // than as "something about your device".
-                                        Icons.Rounded.Upgrade,
-                                        contentDescription = stringResource(R.string.update_available, update.version),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                UpdateAvailableAction(
+                                    version = update.version,
+                                    onClick = { showUpdateDialog = true },
+                                )
                             }
                         }
                         // None on Settings or the pages opened from it: those are
@@ -4278,7 +4326,7 @@ private fun ChordlyApp(
                                                 subtitle = detail.subtitle,
                                                 thumbnailUrl = detail.thumbnailUrl,
                                                 type = detail.type,
-                                                songs = releaseSongs.sortedForDetail(songSort).map { song ->
+                                                songs = loadedWhole(releaseSongs, detail.continuation).sortedForDetail(songSort).map { song ->
                                                     if (detail.type == BrowseType.ALBUM) {
                                                         song.copy(albumName = song.albumName ?: detail.title)
                                                     } else {
@@ -4488,6 +4536,7 @@ private fun ChordlyApp(
                 }
             }
 
+        }
         }
 
         val playerRaised = showNowPlaying && playerSong != null
@@ -5780,7 +5829,7 @@ private fun ChordlyApp(
                     onDismiss = { dismissUpdateDialog() },
                     onDownload = {
                         if (update.apkUrl != null) {
-                            AppUpdateChecker.downloadApk(context)
+                            AppUpdateChecker.startDownload(context)
                         } else {
                             // No APK on the release: nothing to install in-app,
                             // and the private repo's pages can't open in a
@@ -5789,7 +5838,7 @@ private fun ChordlyApp(
                         }
                     },
                     onCancelDownload = {
-                        AppUpdateChecker.cancelDownload(context)
+                        AppUpdateChecker.cancelDownload()
                     },
                     onInstall = {
                         val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
@@ -5805,6 +5854,16 @@ private fun ChordlyApp(
             LyricsSourcesDialog(
                 hazeState = hazeState,
                 onDismiss = { showLyricsSources = false },
+            )
+        }
+
+        if (showHomeLayoutEditor) {
+            HomeLayoutEditorHost(
+                state = visibleHomeState,
+                includeTopPicks = !hideTopPicks,
+                includeMoods = !hideHomeMoods,
+                hazeState = hazeState,
+                onDismiss = { showHomeLayoutEditor = false },
             )
         }
 
@@ -5918,46 +5977,17 @@ private fun ChordlyApp(
             )
         }
 
-        if (showLastfmLogin) {
-            var usernameInput by remember { mutableStateOf("") }
-            var passwordInput by remember { mutableStateOf("") }
-            var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmLoading by remember { mutableStateOf(false) }
-            LastfmLoginAlert(
+        if (showResonanceLogin) {
+            ResonanceLoginDialog(
                 hazeState = hazeState,
-                usernameInput = usernameInput,
-                onUsernameInputChange = { usernameInput = it },
-                passwordInput = passwordInput,
-                onPasswordInputChange = { passwordInput = it },
-                error = lastfmError,
-                loading = lastfmLoading,
-                onSignIn = {
-                    lastfmLoading = true
-                    lastfmError = null
-                    scope.launch {
-                        try {
-                            LastFM.initialize(
-                                apiKey = AppSettings.lastfmApiKey.value,
-                                secret = AppSettings.lastfmSecret.value,
-                            )
-                            LastFM.getMobileSession(usernameInput.trim(), passwordInput)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    showLastfmLogin = false
-                                }
-                                .onFailure { e ->
-                                    lastfmError = e.message ?: context.getString(R.string.login_failed)
-                                }
-                        } catch (e: Exception) {
-                            lastfmError = e.message ?: context.getString(R.string.login_failed)
-                        } finally {
-                            lastfmLoading = false
-                        }
-                    }
-                },
-                onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
+                onClose = { showResonanceLogin = false },
+            )
+        }
+
+        if (showLastfmLogin) {
+            LastfmLoginHost(
+                hazeState = hazeState,
+                onDismiss = { showLastfmLogin = false },
             )
         }
 
@@ -6187,6 +6217,14 @@ private fun ChordlyApp(
                 onDismiss = { editingSignatureApi = false },
             )
         }
+
+        ProxyEditorHost(
+            hazeState = hazeState,
+            showGlobal = showProxyEditor,
+            source = editingSourceProxy,
+            onDismissGlobal = { showProxyEditor = false },
+            onDismissSource = { editingSourceProxy = null },
+        )
 
         editingSource?.let { config ->
             SourceEditorAlert(
@@ -6681,3 +6719,270 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The chip selection and Home layout state the Home tab reads. Its own
+ * composable keeps those collections and effects out of [ChordlyApp], which
+ * sits at the JVM's 64 KB method-size limit.
+ */
+private data class HomeChipUiState(
+    val hideHomeChips: Boolean,
+    val homeLayout: HomeLayout,
+    val chips: List<HomeChip>,
+    val selectedChip: HomeChip?,
+    val chipFeed: UiState<List<HomeShelf>>,
+    val loadingMore: Boolean,
+)
+
+@Composable
+private fun rememberHomeChipUiState(viewModel: MainViewModel, hideHomeVideos: Boolean): HomeChipUiState {
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
+    val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
+    val chips by viewModel.homeChips.collectAsStateWithLifecycle()
+    val selectedChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val chipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
+    val loadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    // A chip's feed goes through the same video filter as the whole one.
+    val visibleChipFeed = remember(chipFeed, hideHomeVideos) {
+        val loaded = chipFeed as? UiState.Success
+        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else chipFeed
+    }
+    // Hiding the chips mid-chip would strand Home on that category with no
+    // chip left to tap back out: back to the whole feed instead.
+    LaunchedEffect(hideHomeChips) {
+        if (hideHomeChips && viewModel.selectedHomeChip.value != null) viewModel.selectHomeChip(null)
+    }
+    return HomeChipUiState(hideHomeChips, homeLayout, chips, selectedChip, visibleChipFeed, loadingMore)
+}
+
+/**
+ * The stream ceiling addon rows in search are dimmed against. Collected rather
+ * than read once, so they re-dim the moment the quality setting, the connection
+ * or the watch's cap moves. Its own composable keeps [ChordlyApp] under the
+ * JVM's limit on the size of one method.
+ */
+@Composable
+private fun collectAddonCeiling() = AppSettings.ceilingFor(
+    wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
+    cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
+    metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
+    override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
+)
+
+/**
+ * [HomeLayoutDialog] with the rows it edits, worked out only while it is open.
+ *
+ * Its own composable rather than inline in [ChordlyApp], which sits at the
+ * JVM's 64 KB method-size limit: every remembered key and string resource read
+ * there costs bytecode in that one method.
+ */
+/**
+ * Hosts the global and per-source proxy editors outside [ChordlyApp], which
+ * sits at the JVM's method-size limit.
+ */
+@Composable
+private fun ProxyEditorHost(
+    hazeState: HazeState,
+    showGlobal: Boolean,
+    source: SourceConfig?,
+    onDismissGlobal: () -> Unit,
+    onDismissSource: () -> Unit,
+) {
+    if (showGlobal) {
+        GlobalProxyEditorAlert(hazeState = hazeState, onDismiss = onDismissGlobal)
+    }
+    source?.let { config ->
+        SourceProxyEditorAlert(
+            hazeState = hazeState,
+            config = config,
+            onDismiss = onDismissSource,
+            onSaved = onDismissSource,
+        )
+    }
+}
+
+/**
+ * Last.fm's web sign-in, hosted outside [ChordlyApp] to keep that method under
+ * the JVM size limit. The approval page opens in the browser, and the token is
+ * polled until Last.fm approves it or it expires.
+ */
+@Composable
+private fun LastfmLoginHost(
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val loginScope = rememberCoroutineScope()
+    var lastfmToken by remember { mutableStateOf<String?>(null) }
+    var lastfmError by remember { mutableStateOf<String?>(null) }
+    var lastfmStarting by remember { mutableStateOf(false) }
+
+    fun openLastfmPage(token: String) {
+        runCatching {
+            val url = LastFM.getAuthUrl(token)
+            require(LastFM.isAllowedAuthUrl(url)) { "Last.fm sign-in URL is not trusted" }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
+    }
+
+    LastfmLoginAlert(
+        hazeState = hazeState,
+        waiting = lastfmToken != null,
+        error = lastfmError,
+        onSignIn = {
+            lastfmError = null
+            lastfmToken?.let {
+                openLastfmPage(it)
+                return@LastfmLoginAlert
+            }
+            if (lastfmStarting) return@LastfmLoginAlert
+            lastfmStarting = true
+            loginScope.launch {
+                val token = runCatching {
+                    val apiKey = AppSettings.lastfmApiKey.value.trim()
+                    val secret = AppSettings.lastfmSecret.value.trim()
+                    require(apiKey.isNotBlank() && secret.isNotBlank()) {
+                        "Last.fm API credentials are not configured for this build"
+                    }
+                    LastFM.configure(
+                        endpoint = AppSettings.lastfmEndpoint.value.ifBlank { LastFM.DEFAULT_API_ENDPOINT },
+                        apiKey = apiKey,
+                        secret = secret,
+                        sessionKey = AppSettings.lastfmSessionKey.value.ifBlank { null },
+                    )
+                    LastFM.initialize(apiKey = apiKey, secret = secret)
+                    LastFM.getToken().getOrThrow().token
+                }.getOrElse { e ->
+                    lastfmError = e.message ?: context.getString(R.string.login_failed)
+                    lastfmStarting = false
+                    return@launch
+                }
+                lastfmStarting = false
+                lastfmToken = token
+                openLastfmPage(token)
+                LastFM.awaitSession(token)
+                    .onSuccess { auth ->
+                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmUsername(auth.session.name)
+                        AppSettings.setLastfmEnabled(true)
+                        lastfmToken = null
+                        onDismiss()
+                    }
+                    .onFailure { e ->
+                        lastfmToken = null
+                        lastfmError =
+                            if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
+                                context.getString(R.string.lastfm_sign_in_expired)
+                            } else {
+                                e.message ?: context.getString(R.string.login_failed)
+                            }
+                    }
+            }
+        },
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun UpdateAvailableAction(version: String, onClick: () -> Unit) {
+    val download by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val downloading = download as? AppUpdateChecker.DownloadState.Downloading
+    IconButton(onClick = onClick) {
+        if (downloading != null) {
+            val percent = (downloading.fraction * 100).toInt()
+            Box(contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { downloading.fraction },
+                    modifier = Modifier.size(26.dp),
+                    strokeWidth = 2.5.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                )
+                Text(
+                    text = "$percent",
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            Icon(
+                Icons.Rounded.Upgrade,
+                contentDescription = stringResource(R.string.update_available, version),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeLayoutEditorHost(
+    state: UiState<List<HomeShelf>>,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    // Titles here are only ever seen in the editor, so they use the app's
+    // language even when the feed names a shelf in another.
+    val topPicksTitle = stringResource(R.string.home_section_top_picks)
+    val moodsTitle = stringResource(R.string.find_your_mood)
+    val recentsTitle = stringResource(R.string.shelf_recents)
+    val speedDialTitle = stringResource(R.string.speed_dial)
+    // Read here rather than passed in, to keep [ChordlyApp] under its size limit.
+    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+        homeSectionsFor(
+            state = state,
+            topPicksTitle = topPicksTitle,
+            moodsTitle = moodsTitle,
+            recentsTitle = recentsTitle,
+            includeTopPicks = includeTopPicks,
+            includeMoods = includeMoods,
+            speedDialTitle = speedDialTitle.takeIf { speedDial },
+        )
+    }
+    BackHandler(onBack = onDismiss)
+    HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
+}
+
+/**
+ * The Home rows as the feed would draw them, for [HomeLayoutDialog].
+ *
+ * Held outside the composition because [ChordlyApp] is already at the JVM's
+ * method-size limit; the editor only ever needs the keys and readable titles,
+ * not the row contents.
+ */
+private fun homeSectionsFor(
+    state: UiState<List<HomeShelf>>,
+    topPicksTitle: String,
+    moodsTitle: String,
+    recentsTitle: String,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+    /**
+     * Speed dial's title while it is switched on, else null. Its shelf is then
+     * listed under that name, as Home shows it, rather than the feed's title.
+     */
+    speedDialTitle: String? = null,
+): List<HomeSectionPref> = buildList {
+    if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+    val shelves = (state as? UiState.Success)?.data.orEmpty()
+    val speedDialShelf = speedDialTitle?.let {
+        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
+    }
+    shelves.forEachIndexed { index, shelf ->
+        val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
+        val title = when {
+            key == HomeLayout.RECENTS -> recentsTitle
+            shelf === speedDialShelf -> speedDialTitle
+            else -> shelf.title
+        }
+        add(HomeSectionPref(key, title))
+        if (index == 0 && includeMoods) {
+            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+        }
+    }
+    if (shelves.isEmpty() && includeMoods) {
+        add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+    }
+}.distinctBy { it.key }

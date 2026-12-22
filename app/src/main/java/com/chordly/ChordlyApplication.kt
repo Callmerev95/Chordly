@@ -1,6 +1,7 @@
 package com.chordly
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -20,9 +21,11 @@ import com.chordly.auth.AuthStore
 import com.chordly.auth.AccountTransitionAction
 import com.chordly.auth.AccountTransitionRules
 import com.chordly.data.DebugLog
+import com.chordly.data.Http
 import com.chordly.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.chordly.ui.player.AndroidPlayerHost
+import com.chordly.ui.player.MusicVideoEngine
 import com.chordly.ui.player.PlayerPlatform
 import com.chordly.data.canvas.CanvasCache
 import com.chordly.data.smb.SmbCoverFetcher
@@ -67,6 +70,7 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
         PlayerPlatform.install(AndroidPlayerHost(this))
+        com.chordly.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         com.chordly.ui.AppUi.install(com.chordly.ui.AndroidAppUiHost)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
@@ -153,6 +157,7 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
         ScrobbleOutbox.init(this)
         // Automix's ONNX weights are downloaded, not shipped; this starts the
         // fetch if Automix is already on, and watches the setting for a turn-on.
+        com.chordly.playback.karaoke.KaraokeDevice.install(this)
         com.chordly.playback.smart.AutomixModels.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
@@ -256,7 +261,12 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        // Artwork follows the same proxy route as the music it illustrates.
+        // The transport client, since WebDAV covers carry their credential
+        // per request (WebDavCoilAuth); and a dispatcher of its own, as
+        // before, so a screen of artwork never queues audio requests.
+        Http.transportClient.newBuilder()
+            .dispatcher(okhttp3.Dispatcher())
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()
@@ -315,6 +325,15 @@ class ChordlyApplication : Application(), SingletonImageLoader.Factory, Configur
             .crossfade(200)
             .allowHardware(!emulatedGpu)
             .build()
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            SingletonImageLoader.get(this).memoryCache?.clear()
+            MusicVideoEngine.trimMemory()
+        }
+    }
 
     /**
      * Whether graphics here go through an emulator's GL translator rather than

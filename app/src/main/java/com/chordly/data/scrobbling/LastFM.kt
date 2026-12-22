@@ -1,5 +1,6 @@
 package com.chordly.data.scrobbling
 
+import com.chordly.data.Http
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -14,7 +15,12 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -64,6 +70,15 @@ object LastFM {
 
     private val client by lazy {
         HttpClient(OkHttp) {
+            // Scrobbles take the same route as playback and metadata, but
+            // never carry the WebDAV credential or follow redirects that could
+            // forward API secrets to another origin.
+            engine {
+                preconfigured = Http.transportClient.newBuilder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
+            }
             install(ContentNegotiation) {
                 json(json)
             }
@@ -86,7 +101,7 @@ object LastFM {
         extra: Map<String, String> = emptyMap(),
         format: String = "json",
     ) {
-        headers.append(HttpHeaders.UserAgent, "Chordly (https://github.com/kushagrasinghx/BitChord)")
+        headers.append(HttpHeaders.UserAgent, "Chordly/${com.chordly.BuildConfig.VERSION_NAME}")
         val paramsForSig =
             mutableMapOf(
                 "method" to method,
@@ -125,22 +140,80 @@ object LastFM {
 
     fun getAuthUrl(token: String): String {
         val config = runtimeConfig
-        return if (config.endpoint == LIBREFM_API_ENDPOINT) {
-            "https://libre.fm/api/auth?api_key=${config.apiKey}&token=$token"
-        } else {
-            "https://www.last.fm/api/auth/?api_key=${config.apiKey}&token=$token"
+        val base = when (config.endpoint) {
+            DEFAULT_API_ENDPOINT -> "https://www.last.fm/api/auth/"
+            LIBREFM_API_ENDPOINT -> "https://libre.fm/api/auth"
+            else -> throw IllegalArgumentException("Last.fm sign-in is unavailable for this endpoint")
+        }
+        require(config.apiKey.isNotBlank()) { "Last.fm API key is not configured for this build" }
+        require(token.isNotBlank()) { "Last.fm sign-in token is missing" }
+        val query = "api_key=${encodeQuery(config.apiKey)}&token=${encodeQuery(token)}"
+        val url = "$base?$query"
+        require(isAllowedAuthUrl(url)) { "Last.fm sign-in URL is not trusted" }
+        return url
+    }
+
+    /** Whether [url] is an HTTPS approval page belonging to the configured service. */
+    internal fun isAllowedAuthUrl(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase(Locale.ROOT) != "https") return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        return when (runtimeConfig.endpoint) {
+            DEFAULT_API_ENDPOINT -> host == "www.last.fm" && uri.path == "/api/auth/"
+            LIBREFM_API_ENDPOINT -> host == "libre.fm" && uri.path == "/api/auth"
+            else -> false
         }
     }
 
-    suspend fun getMobileSession(
-        username: String,
-        password: String,
-    ) = runCatching {
-        postAndDecode<Authentication>(
-            method = "auth.getMobileSession",
-            extra = mapOf("username" to username, "password" to password),
-        )
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+
+    /**
+     * Waits for the person to approve [token] on the page [getAuthUrl] opened,
+     * and returns the session that approval grants.
+     *
+     * Until Last.fm approves it, `auth.getSession` answers
+     * [ERROR_TOKEN_UNAUTHORIZED]. There is no callback to this build, so the
+     * token is checked every [pollMs] until it expires or is approved.
+     */
+    suspend fun awaitSession(
+        token: String,
+        pollMs: Long = 2_500L,
+        timeoutMs: Long = 10 * 60_000L,
+        ask: suspend (token: String) -> Result<Authentication> = { getSession(it) },
+    ): Result<Authentication> =
+        try {
+            withTimeout(timeoutMs) {
+                while (true) {
+                    val result = ask(token)
+                    if (!isAwaitingApproval(result)) return@withTimeout result
+                    delay(pollMs)
+                }
+                @Suppress("UNREACHABLE_CODE")
+                Result.failure(LastFmException(ERROR_TOKEN_EXPIRED, "Sign-in timed out"))
+            }
+        } catch (_: TimeoutCancellationException) {
+            Result.failure(LastFmException(ERROR_TOKEN_EXPIRED, "Sign-in timed out"))
+        }
+
+    /**
+     * Whether a `getSession` answer means "not approved yet" rather than an
+     * outcome. A dropped connection counts as not yet too: the person is
+     * switching between apps, which is exactly when a phone's network blips.
+     */
+    internal fun isAwaitingApproval(result: Result<*>): Boolean {
+        val failure = result.exceptionOrNull() ?: return false
+        val code = (failure as? LastFmException)?.code ?: return true
+        return code == ERROR_TOKEN_UNAUTHORIZED || code == 8 || code == 11 || code == 16 || code in 500..599
     }
+
+    /** `auth.getSession` before the person has approved the token. */
+    const val ERROR_TOKEN_UNAUTHORIZED = 14
+
+    /** A token is good for an hour; after that it has to start over. */
+    const val ERROR_TOKEN_EXPIRED = 15
 
     class LastFmException(
         val code: Int,
@@ -282,12 +355,14 @@ object LastFM {
             }
 
         val responseText = response.bodyAsText()
+        // The service's own code comes first: a refusal can arrive as HTTP 403
+        // with JSON naming why, such as an unapproved token or a Pro-only API.
+        if (responseText.contains("\"error\"")) {
+            val error = runCatching { json.decodeFromString<LastFmError>(responseText) }.getOrNull()
+            if (error != null) throw LastFmException(error.error, error.message)
+        }
         if (!response.status.isSuccess()) {
             throw LastFmException(response.status.value, response.status.description)
-        }
-        if (responseText.contains("\"error\"")) {
-            val error = json.decodeFromString<LastFmError>(responseText)
-            throw LastFmException(error.error, error.message)
         }
         return responseText
     }

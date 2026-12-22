@@ -2,6 +2,7 @@ package com.chordly.data.sources
 
 import com.chordly.data.TrackLog
 import com.chordly.data.model.Song
+import com.chordly.data.proxy.ProxyRouter
 import com.chordly.data.settings.AppSettings
 import com.chordly.data.sources.addon.AddonAuth
 import com.chordly.data.sources.addon.AddonClient
@@ -419,6 +420,11 @@ class AddonSource(
         // what it is; the player only needed to be passed it on.
         answer.transport?.let { StreamContainer.declare(url, it) }
 
+        // The URL is usually a CDN, not the addon's own host. Remember it so
+        // the playback and download fetches follow the same proxy decision as
+        // the request that produced it.
+        ProxyRouter.rememberStreamHost(config.id, url)
+
         return SourceStream(
             url = url,
             format = format,
@@ -531,7 +537,7 @@ class AddonSource(
          */
         val AUDIO_CODECS = setOf(
             "flac", "alac", "wav", "aiff", "mp3", "aac", "he-aac", "m4a", "mp4",
-            "ogg", "opus", "vorbis", "webm", "eac3-joc", "ec3-joc",
+            "ogg", "opus", "vorbis", "webm", "eac3-joc", "ec3-joc", "ac4", "ac-4",
         )
     }
 }

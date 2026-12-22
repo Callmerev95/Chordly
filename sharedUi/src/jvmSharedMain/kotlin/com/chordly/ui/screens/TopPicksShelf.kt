@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import kotlin.random.Random
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import com.chordly.data.canvas.CanvasArtwork
 import com.chordly.data.canvas.CanvasSource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chordly.ui.player.PlayerPlatform
 import com.chordly.ui.player.PlayerSettings
 import com.chordly.ui.AppUi
 import com.chordly.ui.player.CanvasArtworkPlayer
@@ -166,7 +168,7 @@ internal fun TopPicksShelf(
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(stringResource(Res.string.top_picks_for_you))
+        SectionHeader(stringResource(Res.string.top_picks_for_you), large = true)
         BoxWithConstraints {
             val cardWidth = topPickWidth(maxWidth)
             PausedWhileScrolling(rowState) {
@@ -337,7 +339,8 @@ private fun TopPickCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                CardMotion(pick.artistMotion(), Modifier.fillMaxSize())
+                val disableArtistVideo by PlayerPlatform.host.settings.disableArtistVideo.collectAsStateWithLifecycle()
+                CardMotion(if (disableArtistVideo) null else pick.artistMotion(), Modifier.fillMaxSize())
                 // The caption sits on the picture's own darkened foot, as on
                 // Apple's photo cards, rather than on a band of flat black.
                 Box(
@@ -1556,18 +1559,31 @@ private fun spiral(path: Path, f: Frame) {
  * named under it, and Show all on the heading for the activities as well —
  * the grid [MoodGridPage] lays out. A tile plays that mood's station, the same
  * queue a Mood for You card starts.
+ *
+ * The moods come in an order shuffled by [seed], so the first screenful is not
+ * the same two every time; a new seed starts the row from its head again.
  */
+/** The core moods in the order [seed] picks; the same seed always gives the same row. */
+internal fun shuffledCoreMoods(seed: Int): List<TopPickMood> =
+    TopPickMood.entries.filter { it.isCoreMood }.shuffled(Random(seed))
+
 @Composable
-internal fun FindYourMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) {
+internal fun FindYourMoodShelf(
+    onClick: (TopPickMood, String) -> Unit,
+    onShowAll: () -> Unit,
+    seed: Int = 0,
+) {
     val rowState = rememberLazyListState()
+    val moods = remember(seed) { shuffledCoreMoods(seed) }
+    LaunchedEffect(seed) { rowState.scrollToItem(0) }
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(stringResource(Res.string.find_your_mood), onShowAll = onShowAll)
+        SectionHeader(stringResource(Res.string.find_your_mood), onShowAll = onShowAll, large = true)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             state = rowState,
         ) {
-            items(TopPickMood.entries.filter { it.isCoreMood }, key = { it.name }) { mood ->
+            items(moods, key = { it.name }) { mood ->
                 MoodTile(mood, onClick, Modifier.width(SHELF_CARD_WIDTH))
             }
         }

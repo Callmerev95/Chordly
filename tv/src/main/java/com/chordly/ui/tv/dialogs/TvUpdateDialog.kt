@@ -28,19 +28,9 @@ import com.chordly.ui.tv.components.TvDialog
 import com.chordly.ui.tv.components.TvDialogButton
 import com.chordly.ui.tv.theme.TvGlass
 import com.chordly.ui.tv.theme.TvType
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 /**
- * Outlives the alert on purpose: "Hide" closes it, and the download has to keep
- * going behind it. [AppUpdateChecker] holds the one download there can be.
- */
-private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-/**
- * A new BitChord TV release is out: download its APK and hand it to the system
+ * A new Chordly TV release is out: download its APK and hand it to the system
  * installer without leaving the app, as the phone's update sheet does.
  *
  * Closing the alert mid-download only hides it — the download keeps going, and
@@ -55,7 +45,7 @@ fun TvUpdateDialog(update: AppUpdateChecker.UpdateInfo, onDismiss: () -> Unit) {
     val notes = remember(update.notes) { update.notes?.let(::plainNotes) }
 
     TvDialog(
-        title = "BitChord ${update.version} Is Available",
+        title = "Chordly ${update.version} Is Available",
         message = when {
             update.apkUrl == null -> "Scan the code with your phone to get this update from GitHub."
             state is DownloadState.Ready -> "Downloaded. Select Install Now to update."
@@ -98,7 +88,7 @@ private fun TvUpdateControls(state: DownloadState, notes: String?, onDismiss: ()
             DownloadState.Idle -> {
                 TvDialogButton(
                     text = "Download and Install",
-                    onClick = { downloadScope.launch { AppUpdateChecker.downloadApk(context) } },
+                    onClick = { AppUpdateChecker.startDownload(context) },
                     initialFocus = true,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -130,7 +120,7 @@ private fun TvUpdateControls(state: DownloadState, notes: String?, onDismiss: ()
             is DownloadState.Failed -> {
                 TvDialogButton(
                     text = "Try Again",
-                    onClick = { downloadScope.launch { AppUpdateChecker.downloadApk(context) } },
+                    onClick = { AppUpdateChecker.startDownload(context) },
                     initialFocus = true,
                 )
                 Spacer(modifier = Modifier.height(6.dp))

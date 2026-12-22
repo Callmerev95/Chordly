@@ -243,6 +243,7 @@ object PlayerPlatform {
 /** The settings the player reads, named and typed as the phone's AppSettings has them. */
 interface PlayerSettingsSource {
     val animatedCanvas: StateFlow<Boolean>
+    val disableArtistVideo: StateFlow<Boolean>
     val audioQualityCellular: StateFlow<AudioQuality>
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
@@ -251,6 +252,12 @@ interface PlayerSettingsSource {
     /** Hides the lyrics preview strip on the main and mini player screens. */
     val hideLyricsPreview: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
+    /** Hides the drag handle at the top of the main player. */
+    val hidePlayerHandle: StateFlow<Boolean>
+    /** Keeps the screen awake while the main player is open. */
+    val keepScreenOn: StateFlow<Boolean>
+    /** Gives the still cover the 4:3 frame a portrait animated cover already has. */
+    val portraitCoverArt: StateFlow<Boolean>
     val showTotalDuration: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>
@@ -298,8 +305,20 @@ interface PlayerSettingsSource {
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
 
+    /** Karaoke turned on in Settings (beta): the lyrics view offers it only then. */
+    val karaokeFeature: StateFlow<Boolean>
+    /** Karaoke, for this session only. */
+    val karaokeEnabled: StateFlow<Boolean>
+    /** Karaoke's four levels, each 0..1, kept across launches. */
+    val karaokeMix: StateFlow<KaraokeMix>
+    val karaokeStatus: StateFlow<KaraokeStatus>
+    /** This device can't run Karaoke: too little memory, or timed too slow for it. */
+    val karaokeUnsupported: StateFlow<Boolean>
+
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setKaraokeEnabled(on: Boolean)
+    fun setKaraokeLevel(stem: KaraokeStem, value: Float)
     /** Whether the mix popup is up, so the host lays out [smartMixPreview] for it. */
     fun setMixViewOpen(open: Boolean)
 }

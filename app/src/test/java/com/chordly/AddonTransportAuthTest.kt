@@ -1,6 +1,8 @@
 package com.chordly
 
 import com.chordly.data.Http
+import com.chordly.data.proxy.ProxyConfig
+import com.chordly.data.proxy.ProxyRouter
 import com.chordly.data.sources.SourceStream
 import com.chordly.data.sources.StreamLengthProbe
 import com.chordly.data.sources.addon.AddonClient
@@ -8,8 +10,10 @@ import com.chordly.data.sources.module.ModuleManager
 import com.chordly.data.webdav.WebDavAuth
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -54,7 +58,7 @@ class AddonTransportAuthTest {
         WebDavAuth.update(server.url("/").host, "Basic dXNlcjpwYXNz")
         try {
             server.enqueue(MockResponse().setBody("""{"category:music":[]}"""))
-            val result = ModuleManager().fetchIndex(server.url("/index.json").toString())
+            val result = ModuleManager("test").fetchIndex(server.url("/index.json").toString())
             assertTrue(result.isSuccess)
             assertNull(
                 "a module index must not receive the saved WebDAV Authorization header",
@@ -63,6 +67,45 @@ class AddonTransportAuthTest {
         } finally {
             WebDavAuth.update(null, null)
             server.shutdown()
+        }
+    }
+
+    @Test
+    fun proxyRoutingDoesNotCarryWebDavCredentialsToAddonTraffic() {
+        val proxy = MockWebServer()
+        proxy.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setBody("{}")
+        }
+        proxy.start()
+        WebDavAuth.update("target.invalid", "Basic dXNlcjpwYXNz")
+        ProxyRouter.setGlobal(
+            ProxyConfig(enabled = true, host = proxy.url("/").host, port = proxy.url("/").port),
+        )
+        Http.evictConnections()
+        try {
+            Http.transportClient
+                .newCall(Request.Builder().url("http://target.invalid/manifest.json").build())
+                .execute()
+                .use { assertEquals(200, it.code) }
+            assertNull(
+                "proxied addon traffic must not receive the WebDAV Authorization header",
+                proxy.takeRequest().getHeader("Authorization"),
+            )
+
+            Http.client
+                .newCall(Request.Builder().url("http://target.invalid/webdav").build())
+                .execute()
+                .use { assertEquals(200, it.code) }
+            assertEquals(
+                "the WebDAV client still authenticates its own host",
+                "Basic dXNlcjpwYXNz",
+                proxy.takeRequest().getHeader("Authorization"),
+            )
+        } finally {
+            ProxyRouter.setGlobal(ProxyConfig())
+            Http.evictConnections()
+            WebDavAuth.update(null, null)
+            proxy.shutdown()
         }
     }
 

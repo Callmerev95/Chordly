@@ -9,6 +9,7 @@
     <string name="automix_analysis_status">자동 믹스 · 이번 곡: %1$s · 다음: %2$s</string>
     <string name="automix_not_supported_video">비디오 음악은 자동 믹스를 지원하지 않습니다</string>
     <string name="automix_stopped_in_party">자동 믹스: 함께 듣기에서 중지됨</string>
+    <string name="automix_stopped_karaoke">Automix: 노래방이 켜져 있는 동안 일시중지됨</string>
     <string name="autoplay">자동 재생</string>
     <string name="autoplay_empty_description">비슷한 음악이 계속 재생됩니다</string>
     <string name="autoplay_off">자동 재생 끔</string>
@@ -111,6 +112,18 @@
     <string name="playing_from">%1$s에서 재생 중</string>
     <string name="playing_radio">%1$s 라디오 재생 중</string>
     <string name="queue">대기열</string>
+    <string name="queue_shuffle">셔플</string>
+    <string name="queue_repeat">반복</string>
+    <string name="queue_automix">자동 믹스</string>
+    <string name="queue_automix_on">자동 믹스 켬</string>
+    <string name="queue_automix_off">자동 믹스 끔</string>
+    <string name="queue_continue_playing">계속 재생</string>
+    <string name="queue_from_source">%1$s에서</string>
+    <string name="queue_from_queue">대기열에서</string>
+    <string name="queue_from_autoplay">AutoPlay에서</string>
+    <string name="queue_from_autoplay_repeat_all">AutoPlay에서 (대기열 반복 중, AutoPlay 일시 중지)</string>
+    <string name="queue_from_autoplay_repeat_one">AutoPlay에서 (곡 반복 중, 비슷한 음악을 위해 건너뛰기)</string>
+    <string name="queue_is_empty">대기열이 비어 있음</string>
     <string name="remove_from_liked">좋아요 표시한 음악에서 삭제</string>
     <string name="add_to_queue">대기열에 추가</string>
     <string name="remove_from_queue">대기열에서 삭제</string>
@@ -124,6 +137,16 @@
     <string name="shuffle_on">셔플 켬</string>
     <string name="stereo">스테레오</string>
     <string name="translate_lyrics">가사 번역</string>
+    <string name="karaoke_start">따라 부르기: 보컬 줄이기</string>
+    <string name="karaoke_stop">따라 부르기 중지</string>
+    <string name="karaoke_preparing">보컬 준비 중</string>
+    <string name="karaoke_not_on_output">이 출력에서는 노래방 기능이 오디오를 바꿀 수 없습니다</string>
+    <string name="karaoke_failed">노래방 기능이 이 곡을 읽지 못했습니다</string>
+    <string name="karaoke_stem_vocals">보컬</string>
+    <string name="karaoke_stem_drums">드럼</string>
+    <string name="karaoke_stem_bass">베이스</string>
+    <string name="karaoke_stem_other">악기</string>
+    <string name="karaoke_device_too_slow">노래방 기능은 고성능 휴대전화가 필요합니다. 이 기기는 원활하게 실행할 만큼 빠르지 않습니다.</string>
     <string name="translating_lyrics_to">%1$s 번역 중…</string>
     <string name="up_next">다음 곡</string>
     <string name="upgrading_quality">음질 업그레이드 중</string>
@@ -289,4 +312,9 @@
     <string name="mixes_none">아직 믹스가 없습니다. 계속 들으면 YouTube Music이 믹스를 만들어 드립니다.</string>
     <string name="queue_add_to_playlist">재생목록에 추가</string>
     <string name="queue_download">다운로드</string>
+    <string name="speed_dial">스피드 다이얼</string>
+    <string name="home_chip_empty">지금은 여기에 아무것도 없어요.</string>
+<string name="automix_overview_unavailable">No Automix transition coming up</string>
+<string name="hide_lyrics_preview">Hide Lyrics Preview</string>
+<string name="hide_lyrics_preview_subtitle">플레이어의 가사 줄을 숨깁니다</string>
 </resources>

@@ -1,7 +1,6 @@
 package com.chordly.data.stats
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import com.chordly.BuildConfig
 import com.chordly.data.Http
@@ -21,10 +20,16 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -54,7 +59,7 @@ import java.util.concurrent.TimeUnit
  *
  * The picture and the page come from a YouTube Music artist search, which this
  * app is already talking to constantly and which is therefore not worth a
- * setting. The genre comes from Last.fm's `artist.getTopTags`, which is a
+ * setting. The genre comes from a MusicBrainz artist search, which is a
  * different service and *is* a setting ([AppSettings.replayGenres]): it sends an
  * artist's name and nothing else — no track, no time, no id, no indication that
  * anything was played — and turned off, the genre chart simply isn't drawn while
@@ -63,12 +68,15 @@ import java.util.concurrent.TimeUnit
  * Both are asked once per artist and kept on this device for good, so the cost
  * is a couple of requests the first time somebody new turns up.
  *
+ * MusicBrainz needs no key, only an honest User-Agent and gentle request
+ * spacing, which the worker already provides.
+ *
  * ## Why the tags are filtered rather than used
  *
- * Last.fm tags are folksonomy, not taxonomy: alongside "shoegaze" sit "seen
- * live", "favourites", "albums i own" and several thousand more that describe
- * the tagger rather than the music. Taking the top tag verbatim produces a chart
- * whose leading genre is "awesome". So a tag only counts if it matches
+ * Tags are folksonomy, not taxonomy: alongside "shoegaze" sit "british",
+ * "seen live" and plenty more that describe something other than the music.
+ * Taking the top tag verbatim produces a chart whose leading genre is a
+ * country. So a tag only counts if it matches
  * [VOCABULARY] — a fixed list of things that are actually genres — and an artist
  * with no matching tag contributes nothing rather than a wrong answer.
  */
@@ -123,7 +131,7 @@ object ArtistFacts {
 
     /** Whether a genre chart can be drawn at all on this build and these settings. */
     val genresAvailable: Boolean
-        get() = AppSettings.replayGenres.value && BuildConfig.LASTFM_API_KEY.isNotBlank()
+        get() = AppSettings.replayGenres.value
 
     // ── Reading ─────────────────────────────────────────────────────────────
     //
@@ -178,7 +186,7 @@ object ArtistFacts {
      * One artist at a time, spaced out.
      *
      * Serial and slow on purpose: this is background enrichment for a page that
-     * may not be opened for months, and it shares [Http.client] and the Innertube
+     * may not be opened for months, and it shares [Http.transportClient] and the Innertube
      * session with playback. Nothing here is worth a millisecond of a stream's
      * latency.
      */
@@ -229,32 +237,95 @@ object ArtistFacts {
     }
 
     private fun fetchGenres(name: String) {
-        val url = "https://ws.audioscrobbler.com/2.0/?method=artist.gettoptags" +
-            "&artist=${Uri.encode(name)}" +
-            "&api_key=${Uri.encode(BuildConfig.LASTFM_API_KEY)}" +
-            "&autocorrect=1&format=json"
+        fetchMusicBrainzGenres(name)
+    }
+
+    /**
+     * Fetch and cache genres from a MusicBrainz artist search. Split out with
+     * an injectable base URL and clock so unit tests can exercise caching and
+     * failure behaviour without contacting the public service.
+     */
+    internal fun fetchMusicBrainzGenres(
+        name: String,
+        baseUrl: String = MUSICBRAINZ_API_URL,
+        now: Long = System.currentTimeMillis(),
+        client: OkHttpClient = Http.transportClient,
+    ): Boolean {
+        val url = "$baseUrl?fmt=json&limit=$SEARCH_LIMIT" +
+            "&query=${encodeQuery(musicBrainzQuery(name))}"
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        val body = Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return
-            response.body?.string()
-        } ?: return
+        val body = client.newCall(request).execute().use { response ->
+            // A 503 is MusicBrainz shedding load. Returning without stamping
+            // genresAt leaves the artist to be asked again and keeps old cache.
+            if (!response.isSuccessful) return false
+            response.body.string()
+        }
 
-        val tags = runCatching {
-            Json.parseToJsonElement(body).jsonObject["toptags"]
-                ?.jsonObject?.get("tag")?.jsonArray
-                ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }
-        }.getOrNull().orEmpty()
+        val genres = musicBrainzGenresOrNull(body, name) ?: return false
+        val entry = known[key(name)] ?: StoredArtist(key = key(name))
+        known[key(name)] = entry.copy(genres = genres, genresAt = now)
+        dirty = true
+        return true
+    }
 
-        val genres = tags.asSequence()
-            .mapNotNull { canonical(it) }
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+
+    /**
+     * A search for exactly this name: a quoted phrase in the `artist` field,
+     * with the two characters that would end the phrase early escaped.
+     */
+    internal fun musicBrainzQuery(name: String): String =
+        "artist:\"" + name.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    /**
+     * The genres of the artist called [name] in a MusicBrainz search response.
+     *
+     * Only a result whose name, sort name, or alias is [name] counts — a
+     * search always returns somebody, and one artist's genres filed under
+     * another's name is a wrong chart rather than an empty one. Among several
+     * artists sharing the name the first is taken, since MusicBrainz ranks the
+     * one people mean first. Its tags are read most-voted first and kept only
+     * where they are genres.
+     */
+    internal fun genresFromMusicBrainz(body: String, name: String): List<String> =
+        musicBrainzGenresOrNull(body, name).orEmpty()
+
+    private fun musicBrainzGenresOrNull(body: String, name: String): List<String>? {
+        val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val artistElements = runCatching { root["artists"]?.jsonArray }.getOrNull() ?: return null
+        val wanted = key(name)
+        val match = artistElements.firstNotNullOfOrNull { element ->
+            val artist = runCatching { element.jsonObject }.getOrNull() ?: return@firstNotNullOfOrNull null
+            val names = buildList {
+                jsonString(artist, "name")?.let(::add)
+                jsonString(artist, "sort-name")?.let(::add)
+                val aliases = runCatching { artist["aliases"]?.jsonArray }.getOrNull().orEmpty()
+                aliases.forEach { alias ->
+                    val obj = runCatching { alias.jsonObject }.getOrNull() ?: return@forEach
+                    jsonString(obj, "name")?.let(::add)
+                    jsonString(obj, "sort-name")?.let(::add)
+                }
+            }
+            artist.takeIf { names.any { key(it) == wanted } }
+        } ?: return emptyList()
+
+        val tags = runCatching { match["tags"]?.jsonArray }.getOrNull() ?: return emptyList()
+        return tags.mapNotNull { element ->
+            val tag = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val tagName = jsonString(tag, "name") ?: return@mapNotNull null
+            val count = runCatching { tag["count"]?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
+            tagName to count
+        }.sortedByDescending { it.second }
+            .asSequence()
+            .mapNotNull { canonical(it.first) }
             .distinct()
             .take(MAX_GENRES_PER_ARTIST)
             .toList()
-
-        val entry = known[key(name)] ?: StoredArtist(key = key(name))
-        known[key(name)] = entry.copy(genres = genres, genresAt = System.currentTimeMillis())
-        dirty = true
     }
+
+    private fun jsonString(obj: JsonObject, key: String): String? =
+        runCatching { obj[key]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
     /**
      * A tag as a genre, or null if it isn't one.
@@ -319,7 +390,9 @@ object ArtistFacts {
 
     private const val TAG = "ChordlyArtists"
     private const val FILE_NAME = "artist_facts.json"
+    private const val MUSICBRAINZ_API_URL = "https://musicbrainz.org/ws/2/artist/"
     private const val USER_AGENT = "Chordly/${BuildConfig.VERSION_NAME}"
+    private const val SEARCH_LIMIT = 5
     private const val MAX_NAME_LENGTH = 120
     private const val MAX_GENRES_PER_ARTIST = 2
     private const val MAX_ARTISTS = 4_000

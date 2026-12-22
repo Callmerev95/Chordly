@@ -1,6 +1,7 @@
 package com.chordly
 
 import com.chordly.data.scrobbling.InMemoryScrobbleStorage
+import com.chordly.data.scrobbling.ResonanceManager
 import com.chordly.data.scrobbling.ScrobbleEntry
 import com.chordly.data.scrobbling.ScrobbleOutbox
 import com.chordly.data.scrobbling.ScrobbleProvider
@@ -109,5 +110,30 @@ class ScrobbleOutboxTest {
         assertFalse(ScrobbleOutbox.credentialChanged("same", "same"))
         assertTrue(ScrobbleOutbox.credentialChanged("old", "new"))
         assertTrue(ScrobbleOutbox.credentialChanged("old", ""))
+    }
+
+    @Test
+    fun `clearing resonance leaves other providers and keeps only a fingerprint`() {
+        val storage = InMemoryScrobbleStorage()
+        val outbox = ScrobbleOutbox(storage)
+        val apiKey = "resonance-secret"
+        outbox.enqueue(lastFm(timestamp = 10))
+        outbox.enqueue(
+            ScrobbleEntry.resonance(
+                fingerprint = ResonanceManager.accountFingerprint("https://resonance.env.pm", "user", apiKey),
+                startMs = 1_700_000_000_000L,
+                endMs = 1_700_000_060_000L,
+                artist = "artist",
+                track = "track",
+                album = null,
+                durationMs = 60_000L,
+            ),
+        )
+
+        assertTrue(outbox.ids().any { it.startsWith("resonance|") })
+        assertFalse(storage.value.orEmpty().contains(apiKey))
+        outbox.clear(ScrobbleProvider.RESONANCE)
+        assertEquals(1, outbox.entryCount())
+        assertTrue(outbox.ids().single().startsWith("lastfm|"))
     }
 }

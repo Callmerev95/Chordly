@@ -97,6 +97,23 @@ class SourcesTest {
         assertTrue(SourceResolver.worthSwapping(atmos, StreamFormat(codec = "aac", kbps = 332)))
     }
 
+    @Test
+    fun `AC-4 is tagged as Dolby Atmos too`() {
+        val ac4 = StreamFormat(codec = "ac4")
+        assertTrue(ac4.isDolbyAtmos)
+        assertFalse(ac4.isLossless == true)
+        assertEquals("Dolby Atmos", ac4.summary)
+        assertTrue(ModuleSource.unplayable(ac4, atmosAllowed = false))
+        assertFalse(ModuleSource.unplayable(ac4, atmosAllowed = true))
+        assertTrue(
+            com.chordly.data.sources.addon.AddonStream(
+                url = "https://cdn.example/ac4",
+                format = "ac4",
+                codec = "ac4",
+            ).isDolbyAtmos,
+        )
+    }
+
     /**
      * ...and premium only where it is allowed to play. E-AC-3 ships with the
      * vendor image, not with Android, and a module that answers every request
@@ -1126,6 +1143,71 @@ class SourcesTest {
     @Test
     fun `youtube is not prefetched as a substitute for itself`() {
         assertFalse(SourceKind.YOUTUBE.worthPrefetching)
+    }
+
+    // ---- Replacing a video with an addon's audio row ------------------------
+
+    @Test
+    fun `addon audio lookup accepts a video's longer runtime`() = runBlocking {
+        val target = TrackMatcher.Target(
+            title = "Echolalia",
+            artist = "Yves Tumor",
+            durationSec = 420,
+            isVideo = true,
+        )
+        val audio = song("Echolalia", "Yves Tumor", "4:00").copy(videoId = "addon-track")
+        val source = FakeSource(
+            displayName = "Local Addon",
+            answerAfterMs = 0,
+            format = StreamFormat("flac"),
+            kind = SourceKind.ADDON,
+            candidates = listOf(audio),
+        )
+
+        assertEquals(audio, SourceResolver.audioTrackAcross(listOf(source), target))
+    }
+
+    @Test
+    fun `addon audio lookup keeps waiting when the first addon has nothing`() = runBlocking {
+        val empty = FakeSource(
+            displayName = "Empty",
+            answerAfterMs = 0,
+            format = null,
+            kind = SourceKind.ADDON,
+        )
+        val audio = song(RACE_TITLE, RACE_ARTIST, "2:00").copy(videoId = "holder")
+        val holder = FakeSource(
+            displayName = "Holder",
+            answerAfterMs = 25,
+            format = StreamFormat("flac"),
+            kind = SourceKind.ADDON,
+            candidates = listOf(audio),
+        )
+
+        assertEquals(audio, SourceResolver.audioTrackAcross(listOf(empty, holder), raceTarget()))
+    }
+
+    @Test
+    fun `addon audio lookup has nothing when no addon holds the recording`() = runBlocking {
+        val a = FakeSource("Addon A", 0, null, kind = SourceKind.ADDON)
+        val b = FakeSource("Addon B", 25, null, kind = SourceKind.ADDON)
+
+        assertNull(SourceResolver.audioTrackAcross(listOf(a, b), raceTarget()))
+    }
+
+    @Test
+    fun `addon audio lookup ignores video rows`() = runBlocking {
+        val video = song(RACE_TITLE, RACE_ARTIST, "2:00")
+            .copy(videoId = "addon-video", isVideo = true)
+        val source = FakeSource(
+            displayName = "Local Addon",
+            answerAfterMs = 0,
+            format = StreamFormat("flac"),
+            kind = SourceKind.ADDON,
+            candidates = listOf(video),
+        )
+
+        assertNull(SourceResolver.audioTrackAcross(listOf(source), raceTarget()))
     }
 
     // ---- Racing the sources -------------------------------------------------

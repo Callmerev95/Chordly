@@ -1,0 +1,22 @@
+# Android Auto's start-up path. Profiles recorded from the phone UI can't reach it:
+# only a trusted controller such as Android Auto may bind the library session, so the generator
+# can't record it. Without these rules the car path is only precompiled while a blanket
+# wildcard profile is in place.
+HSPLcom/chordly/playback/PlaybackService$MediaLibraryCallback;->**(**)**
+HSPLcom/chordly/playback/PlaybackService$MediaLibraryCallback$*;->**(**)**
+HSPLcom/chordly/playback/CarArtwork;->**(**)**
+HSPLcom/chordly/playback/CarArtworkProvider;->**(**)**
+HSPLcom/chordly/playback/ShortLivedCache;->**(**)**
+HSPLcom/chordly/playback/PlaybackService;->*forCar*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*withInlineCovers*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*createFolderItem*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*createGridPlaylistItem*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*createInfoItem*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*loadFailedItem*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*autoBrowseItems*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*browsePage*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*fetchBrowsePage*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*browseItemToGridItem*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*buildContentStyleBundle*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*playableStyleFor*(**)**
+HSPLcom/chordly/playback/PlaybackService;->*paginate*(**)**
