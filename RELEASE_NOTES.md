@@ -1,24 +1,27 @@
 ![Chordly banner](https://raw.githubusercontent.com/Callmerev95/Chordly/rebrand/chordly/chordly-banner.webp)
 
-## Release v1.9.6
+## Release v1.9.7
 
-Chordly v1.9.6 is a hardening and reliability release. It tightens security and privacy around sources, addons, modules, updates, and party sessions; makes playback, audio output, downloads, and scrobbling survive interruptions; refreshes lyrics handling after two third-party lyric integrations were removed following a legal notice; and adds translation parity across 19 locales.
+Chordly v1.9.7 is a major feature and reliability release. It adds Karaoke with on-demand stem separation, redesigns Home, Android Auto, the queue and player, full-screen playback, lyrics, and the library experience, adds Resonance scrobbling and broader audio and addon support, expands localization to 21 locales, and hardens playback against network and source failures.
 
 ## Changelog
 
-- **Security & privacy**: isolated transport per source, redacted logs, and stricter backup rules.
-- **Addons**: encrypted credentials, cross-host redirect checks, cleartext blocking, and hardened XML parsing for WebDAV.
-- **Modules**: sandboxed network access, bounded execution, and safer argument escaping.
-- **Updates**: verified update metadata and downloads, guarded web-view origins, and bounded native calls.
-- **Playback**: stable session facade, standby queue transfer, guarded crossfade, and tighter media-session control.
-- **Audio & USB**: honest output telemetry, dither controls, isochronous USB transport, and DAC volume handling.
-- **Downloads**: durable queue that survives process death, with recovery, drain, and storage guards.
-- **Scrobbling**: durable offline outbox with network-aware retry.
-- **Party**: encrypted rejoin tokens, per-server pseudonyms, and invites through the app's own server.
-- **Lyrics**: two third-party lyric integrations removed after a legal notice; lyric preview naming clarified.
-- **Translations**: parity across 19 locales.
-- **Stability**: account transition journaling, scoped cache listeners, and general reliability fixes.
+- **Karaoke**: on-demand stem model download, vocal separation, mix slider, and karaoke playback.
+- **Home**: Speed dial, custom section layout, chips, mood shuffle, and pull to refresh.
+- **Android Auto**: overhauled four-tab interface with grids, search and voice, shuffle, offline support, and Listen Together in the car.
+- **Resonance**: scrobbling support with connection management and retry handling.
+- **Full-screen player**: Simple and Glassy themes, 4:3 cover layout, keep screen on, and hide handle.
+- **Queue & player**: redesigned queue and player, AutoMix toggle, repeat and shuffle badge, and lyric gap control.
+- **Lyrics**: RTL support, punctuation handling, duet tags, marquee display, and share polish.
+- **Bluetooth & audio**: Bluetooth auto-play, LDAC suggestion, playback haptics, and AC-4 Dolby support.
+- **Addons & sources**: addon proxy support, HTTP LAN sources, video audio, and DASH/HLS manifest support.
+- **Library & history**: playlist suggestions, Download all, Top Picks, Replay ranking, and history removal.
+- **Scrobbling & imports**: Last.fm browser sign-in, MusicBrainz genres, and Spotify sign-in and playlist import fixes.
+- **Updates & TV**: resumable update downloads, TV updater fixes, and Explore loading fixes.
+- **Localization**: Persian and Swedish support with 21-locale parity and bundled Persian fonts.
+- **Performance**: lower AutoMix memory use and bounded miniplayer playback.
+- **Playback resilience**: stream recovery, IPv4 fallback, hedged source selection, WEB_REMIX, fallback audio and video, addon crash fix, and LRC background vocal and syllable fixes.
 
 ## Install
 
-**Android** (8.0 / API 26+): installs straight over v1.9.5 with the same signing key. Not sure which APK to take? Use the universal `app-prod-universal-release.apk`. The smaller ones are `arm64-v8a` (most phones), `armeabi-v7a` (older 32-bit phones), and `x86_64` (emulators, Chromebooks).
+**Android** (8.0 / API 26+): installs straight over v1.9.6 with the same signing key. Not sure which APK to take? Use the universal `app-prod-universal-release.apk`. The smaller ones are `arm64-v8a` (most phones), `armeabi-v7a` (older 32-bit phones), and `x86_64` (emulators, Chromebooks).
