@@ -41,9 +41,13 @@ Sesi mendengarkan bersama yang disinkronkan lewat server Go.
 _Avoid_: room, group session
 
 **Sinkronisasi upstream**:
-Proses mengambil commit fitur/perbaikan dari BitChord `v1.9.2..v1.10` ke Chordly lewat cherry-pick selektif per fitur. Package tetap `com.chordly`, walau upstream membalik ke `com.music.bitchord`. Lihat ADR-0002.
+Proses mengambil commit fitur/perbaikan dari upstream ke Chordly lewat cherry-pick selektif per fitur. Package tetap `com.chordly`, walau upstream memakai package sendiri. Sync terakhir: upstream v1.10.1 ke Chordly 1.9.6 (ADR-0003) dan upstream v1.11 ke Chordly 1.9.7 (ADR-0004).
 _Avoid_: merge upstream, rebase upstream
 
+**Karaoke**:
+Mode pemutaran yang memisahkan vokal dan stem secara on-device memakai model ONNX `model_stems_scnet_q8` yang diunduh saat Karaoke pertama kali diaktifkan. Mix vokal dan stem diatur lewat slider di player.
+_Avoid_: bundled stem model, stem feature offline
+
 **Model on-demand**:
-Model ONNX AutoMix (`model_beat_this_final0_q8`, `model_vocals_umxhq_int8`) yang tidak di-bundle di APK, melainkan diunduh saat pengguna pertama mengaktifkan AutoMix. Sumber unduhan: release asset `Callmerev95/Chordly-release`.
+Model ONNX yang tidak di-bundle di APK dan diunduh dari release asset `Callmerev95/Chordly-release`: AutoMix (`model_beat_this_final0_q8`, `model_vocals_umxhq_int8`) saat AutoMix diaktifkan, serta Karaoke (`model_stems_scnet_q8`) saat Karaoke diaktifkan.
 _Avoid_: bundled model, offline model

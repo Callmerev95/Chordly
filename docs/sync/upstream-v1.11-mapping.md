@@ -88,7 +88,7 @@ Jumlah file di bawah prefix package upstream `v1.11` dibanding Chordly `7ae76c7d
 | Updater | `app/.../data/AppUpdateChecker.kt`, `app/.../ui/components/UpdateAvailableDialog.kt` | `app/src/main/java/com/chordly/data/AppUpdateChecker.kt`, `app/src/main/java/com/chordly/ui/components/UpdateAvailableDialog.kt` |
 | TV updater | `tv/.../ui/tv/dialogs/TvUpdateDialog.kt` | `tv/src/main/java/com/chordly/ui/tv/dialogs/TvUpdateDialog.kt` |
 | Wear update | `wearos/.../wear/data/SelfUpdate.kt` | `wearos/src/main/java/com/chordly/wear/data/SelfUpdate.kt` |
-| Locale Compose | `sharedUi/src/commonMain/composeResources/values-*` | path sama; saat ini Chordly punya 19 locale, upstream 21 (+`fa`, `sv`) |
+| Locale Compose | `sharedUi/src/commonMain/composeResources/values-*` | path sama; 21 locale parity setelah T62 (+`fa`, `sv`) |
 | Locale app | `app/src/main/res/values-*`, `app/src/main/res/font/vazirmatn_*.ttf`, `app/src/main/res/xml/locales_config.xml` | path sama; jaga string branding Chordly |
 | TV entry | `tv/.../TvActivity.kt` | `tv/src/main/java/com/chordly/TvActivity.kt` |
 | Wear protocol | `wearos/protocol/<upstream-pkg>/wear/WearProtocol.kt` | `wearos/protocol/com/chordly/wear/WearProtocol.kt` |

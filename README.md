@@ -48,8 +48,8 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 | Platform | Status | Notes |
 | :--- | :---: | :--- |
 | 📱 **Android** | ✅ **Stable** | Android 8.0+ (API 26+); universal and ABI-split APKs |
-| 📺 **Android TV** | ✅ **Available** | v1.9.6; Android TV 8.0+; D-pad interface |
-| ⌚ **Wear OS** | ✅ **Available** | v1.9.6; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
+| 📺 **Android TV** | ✅ **Available** | v1.9.7; Android TV 8.0+; D-pad interface |
+| ⌚ **Wear OS** | ✅ **Available** | v1.9.7; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
 | 🌐 **Web Player** | ✅ **Available** | Browser extension bridge for Chrome, Edge, Brave, and Firefox |
 | 🖥️ **Desktop** | 🔜 **Planned** | Not part of this repository yet |
 | 🍎 **iOS** | 🔜 **Planned** | Not part of this repository yet |
@@ -81,7 +81,7 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 <td width="50%" valign="top">
 
 ### 🎤 Synced Lyrics
-Follow every line in real time, with multi-provider lyrics and the line being sung standing out while the rest softly fade away.
+Follow every line in real time, with multi-provider lyrics, RTL and punctuation handling, duet tags, background vocals, lyric marquee, and share polish.
 
 </td>
 <td width="50%" valign="top">
@@ -95,7 +95,21 @@ The gradient background and frosted-glass surfaces adapt to the album art, so ev
 <td width="50%" valign="top">
 
 ### 🎛️ Automix & Crossfade
-DJ-style transitions with beat matching and tempo stretching, plus adjustable gapless crossfade for everyday listening.
+DJ-style transitions with beat matching and tempo stretching, plus adjustable gapless crossfade and an AutoMix toggle.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎙️ Karaoke & Stem Separation
+Separate vocals and stems on demand with a downloadable stem model, then shape the mix with the Karaoke slider while lyrics stay in sync.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🚗 Android Auto & In-Car Party
+A redesigned four-tab car interface with grids, search and voice, shuffle, offline support, and Listen Together in the car.
 
 </td>
 <td width="50%" valign="top">
@@ -108,14 +122,28 @@ Send lossless tracks to a USB DAC unchanged, at each track's own rate and bit de
 <tr>
 <td width="50%" valign="top">
 
-### 💎 Lossless & FLAC Sources
-Play FLAC/ALAC from a configured module source when available, with YouTube Music as the automatic fallback.
+### 🎧 Bluetooth, LDAC & Dolby
+Bluetooth auto-play, LDAC suggestions, playback haptics, and AC-4 Dolby support for modern wireless devices.
 
 </td>
 <td width="50%" valign="top">
 
+### 💎 Lossless & Addon Sources
+Play FLAC/ALAC from configured sources, use addon proxies and HTTP LAN sources, prefer video audio, and read DASH/HLS manifests.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### ⬇️ Offline & Local Library
-Save tracks with embedded metadata for offline listening, and bring your own local music library into the app.
+Download all, save tracks with embedded metadata for offline listening, get playlist suggestions, Top Picks, and history removal, and bring your own local library.
+
+</td>
+<td width="50%" valign="top">
+
+### 🏠 Home & Personalization
+Speed dial, custom section layout, chips, mood shuffle, and pull to refresh. The player adds Simple and Glassy full-screen themes, 4:3 cover layout, keep screen on, hide handle, a redesigned queue, repeat and shuffle badges, and lyric gap control.
 
 </td>
 </tr>
@@ -123,27 +151,41 @@ Save tracks with embedded metadata for offline listening, and bring your own loc
 <td width="50%" valign="top">
 
 ### 🎉 Listen Together
-Create a room code, invite friends, and keep playback in sync across devices with sub-second accuracy.
+Create a room code, invite friends, and keep playback in sync across devices with sub-second accuracy, including Listen Together in Android Auto.
 
 </td>
 <td width="50%" valign="top">
 
-### 📊 Replay Year & Best Part
-Yearly Replay recaps and Best Part listening highlights, plus Google Drive backup to sync Replay across devices.
+### 📊 Replay Year & Top Picks
+Yearly Replay recaps, Replay ranking, Best Part listening highlights, Top Picks, and Google Drive backup to sync Replay across devices.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### 📈 Scrobbling
-Keep your listening history in sync with Last.fm and ListenBrainz, with a durable offline outbox and network-aware retry.
+### 📈 Scrobbling & Resonance
+Keep your listening history in sync with Last.fm, ListenBrainz, Resonance, and MusicBrainz genres, with a durable offline outbox and network-aware retry.
 
 </td>
 <td width="50%" valign="top">
 
-### 🎚️ Queue, Sleep Timer & EQ
-Swipe to remove, undo, and multi-select in the queue; set a fading sleep timer; and shape the sound with the equalizer.
+### 🎚️ Queue, Playback & EQ
+Swipe to remove, undo, and multi-select in the queue; set a fading sleep timer; shape the sound with the equalizer; and rely on stream recovery, IPv4 fallback, hedged sources, and fallback audio and video when a source fails.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🌍 21 Locales
+Full localization across 21 locales, including Persian with RTL support and bundled Vazirmatn fonts, plus Swedish.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔄 Updates & TV
+Resumable update downloads, a TV updater that picks TV APKs, Explore loading fixes, and playback resilience across phone and TV.
 
 </td>
 </tr>
@@ -161,7 +203,7 @@ Log in with your Google account right from the **Home** page, then back up your 
 
 ## ⬇️ Download
 
-Get the latest **v1.9.6** build from the **Releases** page. Every file below installs over v1.9.5 with the same signing key.
+Get the latest **v1.9.7** build from the **Releases** page. Every file below installs over v1.9.6 with the same signing key.
 
 <div align="center">
 
@@ -171,12 +213,12 @@ Get the latest **v1.9.6** build from the **Releases** page. Every file below ins
 
 | File | Size | Best for |
 | :--- | :---: | :--- |
-| [`app-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk) | ~ 164.6 MB | Any phone (ARM64 · ARM32 · x86_64) |
-| [`app-prod-arm64-v8a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-arm64-v8a-release.apk) | ~ 63.5 MB | Most modern phones |
-| [`app-prod-armeabi-v7a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-armeabi-v7a-release.apk) | ~ 53.6 MB | Older 32-bit phones |
-| [`app-prod-x86_64-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-x86_64-release.apk) | ~ 69.8 MB | Emulators and Chromebooks |
+| [`app-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk) | ~ 89.3 MB | Any phone (ARM64 · ARM32 · x86_64) |
+| [`app-prod-arm64-v8a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-arm64-v8a-release.apk) | ~ 50.4 MB | Most modern phones |
+| [`app-prod-armeabi-v7a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-armeabi-v7a-release.apk) | ~ 43.9 MB | Older 32-bit phones |
+| [`app-prod-x86_64-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-x86_64-release.apk) | ~ 52.7 MB | Emulators and Chromebooks |
 | [`ChordlyWear-prod-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/ChordlyWear-prod-release.apk) | ~ 4.5 MB | Wear OS 3+ |
-| [`tv-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/tv-prod-universal-release.apk) | ~ 149 MB | Android TV 8.0+ |
+| [`tv-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/tv-prod-universal-release.apk) | ~ 73.5 MB | Android TV 8.0+ |
 
 Not sure which one to take? Use the **universal** APK. The ABI splits are smaller downloads for devices that know their architecture.
 
@@ -257,6 +299,31 @@ Not sure which one to take? Use the **universal** APK. The ABI splits are smalle
 ## 📝 Changelog
 
 <details open>
+<summary><b>v1.9.7: Karaoke, Android Auto & Playback Resilience</b></summary>
+
+<br/>
+
+Chordly v1.9.7 is a major feature and reliability release. It adds Karaoke with on-demand stem separation, redesigns Home, Android Auto, the queue and player, full-screen playback, lyrics, and the library experience, adds Resonance scrobbling and broader audio and addon support, expands localization to 21 locales, and hardens playback against network and source failures.
+
+- ✅ **Karaoke**: on-demand stem model download, vocal separation, mix slider, and karaoke playback.
+- ✅ **Home**: Speed dial, custom section layout, chips, mood shuffle, and pull to refresh.
+- ✅ **Android Auto**: overhauled four-tab interface with grids, search and voice, shuffle, offline support, and Listen Together in the car.
+- ✅ **Resonance**: scrobbling support with connection management and retry handling.
+- ✅ **Full-screen player**: Simple and Glassy themes, 4:3 cover layout, keep screen on, and hide handle.
+- ✅ **Queue & player**: redesigned queue and player, AutoMix toggle, repeat and shuffle badge, and lyric gap control.
+- ✅ **Lyrics**: RTL support, punctuation handling, duet tags, marquee display, and share polish.
+- ✅ **Bluetooth & audio**: Bluetooth auto-play, LDAC suggestion, playback haptics, and AC-4 Dolby support.
+- ✅ **Addons & sources**: addon proxy support, HTTP LAN sources, video audio, and DASH/HLS manifest support.
+- ✅ **Library & history**: playlist suggestions, Download all, Top Picks, Replay ranking, and history removal.
+- ✅ **Scrobbling & imports**: Last.fm browser sign-in, MusicBrainz genres, and Spotify sign-in and playlist import fixes.
+- ✅ **Updates & TV**: resumable update downloads, TV updater fixes, and Explore loading fixes.
+- ✅ **Localization**: Persian and Swedish support with 21-locale parity and bundled Persian fonts.
+- ✅ **Performance**: lower AutoMix memory use and bounded miniplayer playback.
+- ✅ **Playback resilience**: stream recovery, IPv4 fallback, hedged source selection, WEB_REMIX, fallback audio and video, addon crash fix, and LRC background vocal and syllable fixes.
+
+</details>
+
+<details>
 <summary><b>v1.9.6: Hardening & Reliability</b></summary>
 
 <br/>
