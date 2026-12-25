@@ -319,20 +319,19 @@
     <string name="best_part" translatable="false">Best Part</string>
     <string name="best_part_description" translatable="false">Skip to the best part</string>
     <string name="speed_dial">Speed dial</string>
-    <string name="santa_cap_play" translatable="false">Play Christmas music</string>
+    <string name="santa_cap_play">Play Christmas music</string>
     <string name="home_chip_empty">Nothing here for this one right now.</string>
-    <!-- ponytail: English-only for T74; locale parity stays T78 / #124. -->
-    <string name="library_search_in" translatable="false">Search in %1$s</string>
-    <string name="library_search_no_matches" translatable="false">No results for “%1$s”</string>
-    <string name="library_search_no_matches_hint" translatable="false">Try searching again using a different spelling or keyword.</string>
-    <string name="library_view_list" translatable="false">List view</string>
-    <string name="library_view_grid" translatable="false">Grid view</string>
-    <string name="library_sort_recents" translatable="false">Recents</string>
-    <string name="library_sort_alphabetical" translatable="false">Alphabetical</string>
-    <string name="library_sort_alphabetical_desc" translatable="false">Alphabetical (Z–A)</string>
-    <string name="library_kind_playlist" translatable="false">Playlist</string>
-    <string name="library_kind_album" translatable="false">Album</string>
-    <plurals name="library_item_count" translatable="false">
+    <string name="library_search_in">Search in %1$s</string>
+    <string name="library_search_no_matches">No results for “%1$s”</string>
+    <string name="library_search_no_matches_hint">Try searching again using a different spelling or keyword.</string>
+    <string name="library_view_list">List view</string>
+    <string name="library_view_grid">Grid view</string>
+    <string name="library_sort_recents">Recents</string>
+    <string name="library_sort_alphabetical">Alphabetical</string>
+    <string name="library_sort_alphabetical_desc">Alphabetical (Z–A)</string>
+    <string name="library_kind_playlist">Playlist</string>
+    <string name="library_kind_album">Album</string>
+    <plurals name="library_item_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
