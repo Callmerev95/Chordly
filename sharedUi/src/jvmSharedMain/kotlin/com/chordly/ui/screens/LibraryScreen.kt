@@ -141,6 +141,16 @@ fun LibraryScreen(
                     )
                 }
             }
+            if (signedIn && state is UiState.Success) {
+                item(key = "chips") {
+                    LibraryFilterChips(
+                        shelves = state.data.shelves,
+                        onOpen = { shelf ->
+                            onShowAll(if (shelf.title == PLAYLISTS) shelf.pinnedFirst(pinnedPlaylists) else shelf)
+                        },
+                    )
+                }
+            }
             item(key = "replay") { replay() }
             if (links.isNotEmpty()) {
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
@@ -402,6 +412,8 @@ fun LibraryGridPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
+    /** Changes the sort from the page's own sort control, on the Playlists and Albums pages. */
+    onSortChange: ((LibrarySort) -> Unit)? = null,
 ) {
     // Re-read live rather than trusting [shelf] to already be sorted: this page
     // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
@@ -413,6 +425,21 @@ fun LibraryGridPage(
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    if (usesSpotifyStylePage(shelf)) {
+        SpotifyStyleLibraryPage(
+            shelf = sortedShelf,
+            gridState = gridState,
+            pinnedPlaylists = pinnedPlaylists,
+            sort = librarySort,
+            onSortChange = onSortChange,
+            onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
+            contentPadding = contentPadding,
+            modifier = modifier,
+            onNewPlaylist = onNewPlaylist,
+        )
+        return
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
         LazyVerticalGrid(
@@ -468,7 +495,7 @@ private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
  * A card's title is all a Library shelf carries, so [LibrarySort.DEFAULT] is
  * the only option that isn't alphabetical — everything else sorts on it.
  */
-private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
+internal fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
     LibrarySort.DEFAULT -> this
     LibrarySort.TITLE_ASC -> copy(items = items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }))
     LibrarySort.TITLE_DESC -> copy(

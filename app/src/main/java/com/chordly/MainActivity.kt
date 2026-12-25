@@ -378,6 +378,7 @@ import com.chordly.data.settings.LibraryViewType
 import com.chordly.data.settings.LocalMusicSort
 import com.chordly.ui.screens.HomeScreen
 import com.chordly.ui.screens.LibraryGridPage
+import com.chordly.ui.screens.usesSpotifyStylePage
 import com.chordly.ui.screens.LibraryScreen
 import com.chordly.ui.screens.MixesScreen
 import com.chordly.ui.screens.MoodGenrePlaylistsScreen
@@ -3188,6 +3189,7 @@ private fun ChordlyApp(
                                         null
                                     },
                                     contentPadding = listPadding,
+                                    onSortChange = AppSettings::setLibrarySort,
                                 )
                             }
                         } else if (pageRoute == AppRoute.Moods) {
@@ -4243,7 +4245,9 @@ private fun ChordlyApp(
                             // folder offers (see `LocalSearchField`), adapted to
                             // the one thing a playlist or album card carries: a
                             // title.
-                            if (route is AppRoute.LibraryShowAll) {
+                            // The Playlists and Albums pages carry their own sort
+                            // control under the search field.
+                            if (route is AppRoute.LibraryShowAll && !usesSpotifyStylePage(route.shelf)) {
                                 Box {
                                     IconButton(onClick = { librarySortMenuOpen = true }) {
                                         Icon(

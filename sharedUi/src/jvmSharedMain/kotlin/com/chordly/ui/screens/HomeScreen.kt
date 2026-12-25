@@ -336,9 +336,9 @@ fun HomeScreen(
 }
 
 /**
- * Home's chips: separate rounded rectangles in a faint fill that scroll
- * sideways, the selected one solid. There is no "All": tapping the selected
- * chip again clears it, back to the whole feed.
+ * Home's chips: separate pills, matching Library's filter chips, in a
+ * faint fill that scroll sideways, the selected one solid. There is no "All":
+ * tapping the selected chip again clears it, back to the whole feed.
  */
 @Composable
 private fun HomeChipRow(
@@ -372,10 +372,11 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     val label by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else ink, label = "chipLabel")
     Box(
         modifier = Modifier
-            .clip(ChipShape)
+            .height(CHIP_HEIGHT)
+            .clip(CircleShape)
             .background(fill)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -387,7 +388,8 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-private val ChipShape = RoundedCornerShape(8.dp)
+/** Same pill as Library's Playlists / Albums / Artists chips. */
+internal val CHIP_HEIGHT = 34.dp
 private val CHIP_SPACING = 8.dp
 /** The unselected chip's fill: the page's ink, faint enough to sit on the backdrop. */
 private const val CHIP_FILL_ALPHA = 0.1f

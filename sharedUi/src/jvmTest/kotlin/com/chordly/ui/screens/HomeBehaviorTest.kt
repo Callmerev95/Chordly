@@ -1,5 +1,6 @@
 package com.chordly.ui.screens
 
+import androidx.compose.ui.unit.dp
 import com.chordly.data.model.TopPickMood
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,5 +25,10 @@ class HomeBehaviorTest {
         assertEquals(first, shuffledCoreMoods(42))
         assertEquals(TopPickMood.entries.filter { it.isCoreMood }.toSet(), first.toSet())
         assertNotEquals(first, shuffledCoreMoods(7))
+    }
+
+    @Test
+    fun homeChipsUsePillHeight() {
+        assertEquals(34.dp, CHIP_HEIGHT)
     }
 }
