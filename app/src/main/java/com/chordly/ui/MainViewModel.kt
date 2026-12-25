@@ -19,6 +19,7 @@ import com.chordly.data.AppUpdateChecker
 import com.chordly.data.LocalMediaRepository
 import com.chordly.data.LikeState
 import com.chordly.data.YtMusicRepository
+import com.chordly.playback.ChristmasProgress
 import com.chordly.data.TopPicks
 import com.chordly.data.AppleArtistPhotos
 import com.chordly.data.model.ArtistRef
@@ -2943,6 +2944,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val CHRISTMAS_MAX_TRACKS = 2_000
+
         /** Today's Top Picks row, kept so the next launch paints it before any request. */
         private const val TOP_PICKS_FILE = "top_picks_v4.json"
 
@@ -3686,6 +3689,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
     }
+
+    data class ChristmasPlaylist(
+        val browseId: String,
+        val songs: List<Song>,
+        val continuation: String?,
+        val shuffle: Boolean,
+        val start: Int,
+    )
+
+    private var christmasPlaylist: ChristmasPlaylist? = null
+    private var christmasLoad: Job? = null
+
+    fun christmasPlaylist(onResult: (Result<ChristmasPlaylist>) -> Unit) {
+        if (christmasLoad?.isActive == true) return
+        christmasLoad = viewModelScope.launch {
+            val result = runCatching {
+                val loaded = christmasPlaylist ?: loadChristmasPlaylist()
+                christmasPlaylist = loaded
+                if (loaded.shuffle) {
+                    loaded.copy(start = loaded.songs.indices.random())
+                } else {
+                    resumeChristmasPlaylist(loaded)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    private suspend fun loadChristmasPlaylist(): ChristmasPlaylist {
+        var failure: Throwable = IllegalStateException(text(R.string.no_tracks_here))
+        for (candidate in ChristmasProgress.PLAYLISTS) {
+            YtMusicRepository.browseSongs(candidate.browseId).fold(
+                onSuccess = { page ->
+                    val songs = page.songs.playableChristmas()
+                    if (songs.isNotEmpty()) {
+                        return ChristmasPlaylist(candidate.browseId, songs, page.continuation, candidate.shuffle, 0)
+                    }
+                },
+                onFailure = { failure = it },
+            )
+        }
+        throw failure
+    }
+
+    private suspend fun resumeChristmasPlaylist(playlist: ChristmasPlaylist): ChristmasPlaylist {
+        val last = ChristmasProgress.lastPlayed(getApplication(), playlist.browseId)
+            ?: return playlist.copy(start = 0)
+        var full = playlist
+        while (full.continuation != null && full.songs.none { it.videoId == last } ||
+            full.continuation != null && full.songs.last().videoId == last
+        ) {
+            full = readOn(full) ?: break
+        }
+        christmasPlaylist = full
+        val at = full.songs.indexOfFirst { it.videoId == last }
+        if (at < 0 || at + 1 >= full.songs.size) return full.copy(start = 0)
+        while (full.continuation != null) {
+            full = readOn(full) ?: break
+        }
+        christmasPlaylist = full
+        return full.copy(
+            songs = ChristmasProgress.resumeOrder(full.songs, last),
+            continuation = null,
+            start = 0,
+        )
+    }
+
+    private suspend fun readOn(playlist: ChristmasPlaylist): ChristmasPlaylist? {
+        val token = playlist.continuation ?: return null
+        if (playlist.songs.size >= CHRISTMAS_MAX_TRACKS) return null
+        val page = YtMusicRepository.moreSongs(token).getOrNull() ?: return null
+        return playlist.copy(
+            songs = (playlist.songs + page.songs.playableChristmas()).distinctBy { it.videoId },
+            continuation = page.continuation,
+        )
+    }
+
+    private fun List<Song>.playableChristmas(): List<Song> = filter { it.videoId.isNotBlank() }
 
     /** Pops one page; returns false when there was nothing to pop. */
     fun closeDetail(): Boolean {

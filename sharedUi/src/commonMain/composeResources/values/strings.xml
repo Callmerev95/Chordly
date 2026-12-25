@@ -319,6 +319,7 @@
     <string name="best_part" translatable="false">Best Part</string>
     <string name="best_part_description" translatable="false">Skip to the best part</string>
     <string name="speed_dial">Speed dial</string>
+    <string name="santa_cap_play" translatable="false">Play Christmas music</string>
     <string name="home_chip_empty">Nothing here for this one right now.</string>
     <!-- ponytail: English-only for T74; locale parity stays T78 / #124. -->
     <string name="library_search_in" translatable="false">Search in %1$s</string>
