@@ -48,8 +48,8 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 | Platform | Status | Notes |
 | :--- | :---: | :--- |
 | 📱 **Android** | ✅ **Stable** | Android 8.0+ (API 26+); universal and ABI-split APKs |
-| 📺 **Android TV** | ✅ **Available** | v1.9.7; Android TV 8.0+; D-pad interface |
-| ⌚ **Wear OS** | ✅ **Available** | v1.9.7; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
+| 📺 **Android TV** | ✅ **Available** | v1.9.8; Android TV 8.0+; D-pad interface |
+| ⌚ **Wear OS** | ✅ **Available** | v1.9.8; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
 | 🌐 **Web Player** | ✅ **Available** | Browser extension bridge for Chrome, Edge, Brave, and Firefox |
 | 🖥️ **Desktop** | 🔜 **Planned** | Not part of this repository yet |
 | 🍎 **iOS** | 🔜 **Planned** | Not part of this repository yet |
@@ -81,7 +81,7 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 <td width="50%" valign="top">
 
 ### 🎤 Synced Lyrics
-Follow every line in real time, with multi-provider lyrics, RTL and punctuation handling, duet tags, background vocals, lyric marquee, and share polish.
+Follow every line in real time, with multi-provider lyrics, RTL and punctuation handling, duet tags, background vocals, instrumental break markers, lyric marquee, and share polish.
 
 </td>
 <td width="50%" valign="top">
@@ -94,14 +94,28 @@ The gradient background and frosted-glass surfaces adapt to the album art, so ev
 <tr>
 <td width="50%" valign="top">
 
+### 🔒 Lock Screen Player
+Show cover art, playback controls, and synced lyrics over the lock screen, with a dedicated setting and lock screen security protections.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Smart Track Buffering
+Buffer full tracks with DASH support, seek and handover handling, and a dedicated setting for smoother playback.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### 🎛️ Automix & Crossfade
-DJ-style transitions with beat matching and tempo stretching, plus adjustable gapless crossfade and an AutoMix toggle.
+A phrase-aligned Automix planner with 10 styles, beat matching and tempo stretching, plus adjustable gapless crossfade and an AutoMix toggle.
 
 </td>
 <td width="50%" valign="top">
 
 ### 🎙️ Karaoke & Stem Separation
-Separate vocals and stems on demand with a downloadable stem model, then shape the mix with the Karaoke slider while lyrics stay in sync.
+Separate vocals and stems on demand with a downloadable stem model, vocals-only fallback and timing retry, then shape the mix with the Karaoke slider while lyrics stay in sync.
 
 </td>
 </tr>
@@ -143,7 +157,7 @@ Download all, save tracks with embedded metadata for offline listening, get play
 <td width="50%" valign="top">
 
 ### 🏠 Home & Personalization
-Speed dial, custom section layout, chips, mood shuffle, and pull to refresh. The player adds Simple and Glassy full-screen themes, 4:3 cover layout, keep screen on, hide handle, a redesigned queue, repeat and shuffle badges, and lyric gap control.
+Speed dial, custom section layout, chips, library search and list view, mood shuffle, and pull to refresh. The player adds Simple and Glassy full-screen themes, a 4:3 cover layout, live artwork mesh, tablet and landscape controls, keep screen on, hide handle, a redesigned queue, repeat and shuffle badges, and lyric gap control. Seasonal touches add a Santa cap, snowfall, and a Christmas playlist.
 
 </td>
 </tr>
@@ -179,13 +193,13 @@ Swipe to remove, undo, and multi-select in the queue; set a fading sleep timer; 
 <td width="50%" valign="top">
 
 ### 🌍 21 Locales
-Full localization across 21 locales, including Persian with RTL support and bundled Vazirmatn fonts, plus Swedish.
+Full localization across 21 locales, including Persian with RTL support and bundled Vazirmatn fonts, plus Swedish, with expanded lock screen, Library, and holiday strings.
 
 </td>
 <td width="50%" valign="top">
 
 ### 🔄 Updates & TV
-Resumable update downloads, a TV updater that picks TV APKs, Explore loading fixes, and playback resilience across phone and TV.
+Resumable update downloads, a TV updater that picks TV APKs, Explore loading fixes, Discord Rich Presence fixes, addon rate-limit handling and manifest preloading, and playback resilience across phone and TV.
 
 </td>
 </tr>
@@ -203,7 +217,7 @@ Log in with your Google account right from the **Home** page, then back up your 
 
 ## ⬇️ Download
 
-Get the latest **v1.9.7** build from the **Releases** page. Every file below installs over v1.9.6 with the same signing key.
+Get the latest **v1.9.8** build from the **Releases** page. Every file below installs over v1.9.7 with the same signing key.
 
 <div align="center">
 
@@ -213,12 +227,12 @@ Get the latest **v1.9.7** build from the **Releases** page. Every file below ins
 
 | File | Size | Best for |
 | :--- | :---: | :--- |
-| [`app-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk) | ~ 89.3 MB | Any phone (ARM64 · ARM32 · x86_64) |
-| [`app-prod-arm64-v8a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-arm64-v8a-release.apk) | ~ 50.4 MB | Most modern phones |
-| [`app-prod-armeabi-v7a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-armeabi-v7a-release.apk) | ~ 43.9 MB | Older 32-bit phones |
-| [`app-prod-x86_64-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-x86_64-release.apk) | ~ 52.7 MB | Emulators and Chromebooks |
+| [`app-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-universal-release.apk) | ~ 88.2 MB | Any phone (ARM64 · ARM32 · x86_64) |
+| [`app-prod-arm64-v8a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-arm64-v8a-release.apk) | ~ 49.9 MB | Most modern phones |
+| [`app-prod-armeabi-v7a-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-armeabi-v7a-release.apk) | ~ 43.7 MB | Older 32-bit phones |
+| [`app-prod-x86_64-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/app-prod-x86_64-release.apk) | ~ 52.3 MB | Emulators and Chromebooks |
 | [`ChordlyWear-prod-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/ChordlyWear-prod-release.apk) | ~ 4.5 MB | Wear OS 3+ |
-| [`tv-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/tv-prod-universal-release.apk) | ~ 73.5 MB | Android TV 8.0+ |
+| [`tv-prod-universal-release.apk`](https://github.com/Callmerev95/Chordly-release/releases/latest/download/tv-prod-universal-release.apk) | ~ 72.3 MB | Android TV 8.0+ |
 
 Not sure which one to take? Use the **universal** APK. The ABI splits are smaller downloads for devices that know their architecture.
 
@@ -299,6 +313,28 @@ Not sure which one to take? Use the **universal** APK. The ABI splits are smalle
 ## 📝 Changelog
 
 <details open>
+<summary><b>v1.9.8: Lock Screen, Smart Buffering & Automix</b></summary>
+
+<br/>
+
+Chordly v1.9.8 is a feature and reliability release. It adds a lock screen player, smart track buffering, a new Automix planner, Karaoke vocals-only fallback, Library and Home improvements, tablet and landscape player updates, seasonal holiday features, instrumental lyric breaks, Discord Rich Presence fixes, addon reliability work, and expanded translations.
+
+- ✅ **Lock screen player**: lock screen overlay with cover art, playback controls, lyrics, settings, and lock screen security protections.
+- ✅ **Smart track buffering**: full-track buffering with DASH support, seek and handover handling, and a dedicated setting.
+- ✅ **Automix**: new phrase-aligned planner with 10 styles and removal of loop mix.
+- ✅ **Karaoke**: vocals-only fallback, second timing attempt, and retiming.
+- ✅ **Library & Home**: library search, list view, chips, and Home pill alignment.
+- ✅ **Player tablet & landscape**: full-screen cover layout, live artwork mesh, and controls adapted for larger screens.
+- ✅ **Holidays**: Santa cap, snowfall, and seasonal Christmas playlist.
+- ✅ **Lyrics**: instrumental break markers in synced lyrics.
+- ✅ **Discord Rich Presence**: connection and presence fixes.
+- ✅ **Addons**: rate-limit handling that does not block the app and manifest preloading.
+- ✅ **Localization**: expanded translations for lock screen, Library, and holiday strings.
+- ✅ **Stability**: playback, source, and UI reliability fixes.
+
+</details>
+
+<details>
 <summary><b>v1.9.7: Karaoke, Android Auto & Playback Resilience</b></summary>
 
 <br/>

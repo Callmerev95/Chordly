@@ -41,7 +41,7 @@ Sesi mendengarkan bersama yang disinkronkan lewat server Go.
 _Avoid_: room, group session
 
 **Sinkronisasi upstream**:
-Proses mengambil commit fitur/perbaikan dari upstream ke Chordly lewat cherry-pick selektif per fitur. Package tetap `com.chordly`, walau upstream memakai package sendiri. Sync terakhir: upstream v1.10.1 ke Chordly 1.9.6 (ADR-0003) dan upstream v1.11 ke Chordly 1.9.7 (ADR-0004).
+Proses mengambil commit fitur/perbaikan dari upstream ke Chordly lewat cherry-pick selektif per fitur. Package tetap `com.chordly`, walau upstream memakai package sendiri. Sync terakhir: upstream v1.12 ke Chordly 1.9.8 (ADR-0005); sebelumnya upstream v1.10.1 ke Chordly 1.9.6 (ADR-0003) dan upstream v1.11 ke Chordly 1.9.7 (ADR-0004).
 _Avoid_: merge upstream, rebase upstream
 
 **Karaoke**:

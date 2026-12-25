@@ -1,5 +1,7 @@
 # Sinkronisasi upstream v1.12: selective port, package tetap `com.chordly`
 
+Status: diimplementasikan dan dirilis sebagai Chordly `1.9.8` / code `48`.
+
 ## Context
 
 Chordly berada di `1.9.7` (versionCode 47) dan berbasis konten upstream `v1.11.1` pada tag `99f43f42ae37dedf3f5f021b1ede437662198f7b`. Sinkronisasi ini menargetkan Chordly `1.9.8` (versionCode 48) untuk `app`, `tv`, dan `wearos`.
