@@ -1,27 +1,24 @@
 ![Chordly banner](https://raw.githubusercontent.com/Callmerev95/Chordly/rebrand/chordly/chordly-banner.webp)
 
-## Release v1.9.7
+## Release v1.9.8
 
-Chordly v1.9.7 is a major feature and reliability release. It adds Karaoke with on-demand stem separation, redesigns Home, Android Auto, the queue and player, full-screen playback, lyrics, and the library experience, adds Resonance scrobbling and broader audio and addon support, expands localization to 21 locales, and hardens playback against network and source failures.
+Chordly v1.9.8 is a feature and reliability release. It adds a lock screen player, smart track buffering, a new Automix planner, Karaoke vocals-only fallback, Library and Home improvements, tablet and landscape player updates, seasonal holiday features, instrumental lyric breaks, Discord Rich Presence fixes, addon reliability work, and expanded translations.
 
 ## Changelog
 
-- **Karaoke**: on-demand stem model download, vocal separation, mix slider, and karaoke playback.
-- **Home**: Speed dial, custom section layout, chips, mood shuffle, and pull to refresh.
-- **Android Auto**: overhauled four-tab interface with grids, search and voice, shuffle, offline support, and Listen Together in the car.
-- **Resonance**: scrobbling support with connection management and retry handling.
-- **Full-screen player**: Simple and Glassy themes, 4:3 cover layout, keep screen on, and hide handle.
-- **Queue & player**: redesigned queue and player, AutoMix toggle, repeat and shuffle badge, and lyric gap control.
-- **Lyrics**: RTL support, punctuation handling, duet tags, marquee display, and share polish.
-- **Bluetooth & audio**: Bluetooth auto-play, LDAC suggestion, playback haptics, and AC-4 Dolby support.
-- **Addons & sources**: addon proxy support, HTTP LAN sources, video audio, and DASH/HLS manifest support.
-- **Library & history**: playlist suggestions, Download all, Top Picks, Replay ranking, and history removal.
-- **Scrobbling & imports**: Last.fm browser sign-in, MusicBrainz genres, and Spotify sign-in and playlist import fixes.
-- **Updates & TV**: resumable update downloads, TV updater fixes, and Explore loading fixes.
-- **Localization**: Persian and Swedish support with 21-locale parity and bundled Persian fonts.
-- **Performance**: lower AutoMix memory use and bounded miniplayer playback.
-- **Playback resilience**: stream recovery, IPv4 fallback, hedged source selection, WEB_REMIX, fallback audio and video, addon crash fix, and LRC background vocal and syllable fixes.
+- **Lock screen player**: lock screen overlay with cover art, playback controls, lyrics, settings, and lock screen security protections.
+- **Smart track buffering**: full-track buffering with DASH support, seek and handover handling, and a dedicated setting.
+- **Automix**: new phrase-aligned planner with 10 styles and removal of loop mix.
+- **Karaoke**: vocals-only fallback, second timing attempt, and retiming.
+- **Library & Home**: library search, list view, chips, and Home pill alignment.
+- **Player tablet & landscape**: full-screen cover layout, live artwork mesh, and controls adapted for larger screens.
+- **Holidays**: Santa cap, snowfall, and seasonal Christmas playlist.
+- **Lyrics**: instrumental break markers in synced lyrics.
+- **Discord Rich Presence**: connection and presence fixes.
+- **Addons**: rate-limit handling that does not block the app and manifest preloading.
+- **Localization**: expanded translations for lock screen, Library, and holiday strings.
+- **Stability**: playback, source, and UI reliability fixes.
 
 ## Install
 
-**Android** (8.0 / API 26+): installs straight over v1.9.6 with the same signing key. Not sure which APK to take? Use the universal `app-prod-universal-release.apk`. The smaller ones are `arm64-v8a` (most phones), `armeabi-v7a` (older 32-bit phones), and `x86_64` (emulators, Chromebooks).
+**Android** (8.0 / API 26+): installs straight over v1.9.7 with the same signing key. Not sure which APK to take? Use the universal `app-prod-universal-release.apk`. The smaller ones are `arm64-v8a` (most phones), `armeabi-v7a` (older 32-bit phones), and `x86_64` (emulators, Chromebooks).
