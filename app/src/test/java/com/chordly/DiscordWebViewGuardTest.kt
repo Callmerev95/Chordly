@@ -1,7 +1,10 @@
 package com.chordly
 
+import com.chordly.auth.browserUserAgent
 import com.chordly.auth.discordTokenAccepted
 import com.chordly.auth.isAllowedDiscordUrl
+import com.chordly.data.discord.SuperProperties
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,5 +40,17 @@ class DiscordWebViewGuardTest {
         assertFalse(isAllowedDiscordUrl("https://discord.com.evil.example/"))
         assertFalse(isAllowedDiscordUrl("http://discord.com/"))
         assertFalse(isAllowedDiscordUrl(null))
+    }
+
+    @Test
+    fun webIdentityMatchesTheWebViewLogin() {
+        val platform = "Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Version/4.0 Chrome/129.0.0.0 Mobile Safari/537.36; wv"
+        val agent = browserUserAgent(platform)
+        assertFalse(agent.contains("; wv"))
+        assertFalse(agent.contains("Version/"))
+        assertTrue(agent.contains("Chrome/129.0.0.0"))
+        assertEquals("Android", SuperProperties.OS)
+        assertEquals("Android Chrome", SuperProperties.BROWSER)
     }
 }

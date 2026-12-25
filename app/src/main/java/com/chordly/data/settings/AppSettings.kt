@@ -1416,6 +1416,7 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        dropDiscordLoginFromAndroidIdentity()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2682,6 +2683,37 @@ object AppSettings {
         return stored.split(",").filter { it.isNotBlank() }
     }
 
+    /**
+     * Signs out, once, a Discord login saved before the app identified as
+     * Discord's web client.
+     *
+     * Those builds presented the web login's token as Discord's Android app,
+     * and Discord revoked it at the first gateway connection. Dropping it shows
+     * the sign-in again instead of a connected account with no presence. The
+     * WebView's Discord login goes too, so signing in again starts clean.
+     */
+    private fun dropDiscordLoginFromAndroidIdentity() {
+        migrateLegacyDiscordLogin(
+            token = authStore.discordToken,
+            hasWebIdentity = authStore.discordTokenHasWebIdentity,
+            clearToken = { authStore.discordToken = null },
+            clearProfile = {
+                prefs.edit()
+                    .remove(KEY_DISCORD_USERNAME)
+                    .remove(KEY_DISCORD_NAME)
+                    .remove(KEY_DISCORD_AVATAR)
+                    .apply()
+            },
+            clearWebSession = {
+                // Posted: CookieManager loads the WebView provider, which is not
+                // worth holding up launch for.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching { com.chordly.auth.clearDiscordWebSession() }
+                }
+            },
+        )
+    }
+
     /** Forgets the account: token and cached profile. */
     fun clearDiscordAccount() {
         setDiscordToken("")
@@ -2973,6 +3005,24 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+}
+
+/**
+ * Drops a Discord token saved before the web-identity mark existed, once.
+ * Returns whether this call cleared the login.
+ */
+internal fun migrateLegacyDiscordLogin(
+    token: String?,
+    hasWebIdentity: Boolean,
+    clearToken: () -> Unit,
+    clearProfile: () -> Unit,
+    clearWebSession: () -> Unit,
+): Boolean {
+    if (token.isNullOrEmpty() || hasWebIdentity) return false
+    clearToken()
+    clearProfile()
+    clearWebSession()
+    return true
 }
 
 

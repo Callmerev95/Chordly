@@ -6537,7 +6537,7 @@ class PlaybackService : MediaLibraryService() {
             // fetch Automix makes that neither of those two gates, and a
             // megabyte pulled for an analysis that will not run is a megabyte
             // taken off the connection the party is syncing over.
-            if (!ListenTogether.state.value.inParty) {
+            if (!ListenTogether.state.value.inParty && !StreamContainer.isManifest(stream.url)) {
                 launch(Dispatchers.IO) {
                     AudioCache.warmRange(Uri.parse(upgradedUri), 0, ANALYSIS_HEAD_BYTES)
                 }
@@ -9205,6 +9205,10 @@ class PlaybackService : MediaLibraryService() {
                     discordRpc = null
 
                     if (token == null) return@collectLatest
+                    // The user agent asks the WebView provider the first time.
+                    withContext(Dispatchers.IO) {
+                        com.chordly.data.discord.SuperProperties.userAgent
+                    }
                     discordRpc = DiscordRPC(this@PlaybackService, token)
                     // A presence that only appeared at the next track change
                     // would make turning the switch on look like it had done
