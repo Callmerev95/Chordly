@@ -728,54 +728,58 @@ private fun HomeTitle(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .padding(bottom = 14.dp)
-                .height(logoHeight)
-                .aspectRatio(LOGO_ASPECT)
-                .then(
-                    if (capTap != null) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = capTap,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (capTap != null) {
-                val label = stringResource(Res.string.santa_cap_play)
-                SantaCap(
-                    Modifier
-                        .wrapContentSize(Alignment.TopStart, unbounded = true)
-                        .offset(capX, capY)
-                        .size(capWidth, capHeight)
-                        .graphicsLayer {
-                            rotationZ = CAP_TILT + wobble.value
-                            transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClickLabel = label,
-                            onClick = capTap,
-                        ),
+            Box(
+                modifier = Modifier
+                    .height(logoHeight)
+                    .aspectRatio(LOGO_ASPECT)
+                    .then(
+                        if (capTap != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = capTap,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxSize(),
                 )
+                if (capTap != null) {
+                    val label = stringResource(Res.string.santa_cap_play)
+                    SantaCap(
+                        Modifier
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .offset(capX, capY)
+                            .size(capWidth, capHeight)
+                            .graphicsLayer {
+                                rotationZ = CAP_TILT + wobble.value
+                                transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClickLabel = label,
+                                onClick = capTap,
+                            ),
+                    )
+                }
             }
-        }
-        // The year story's button, beside the wordmark once the greeting is
-        // gone. Drawn in the title's own item so it scrolls away with it.
-        if (replayYear != null) {
-            Spacer(Modifier.height(10.dp))
-            ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            // The year story's button, beside the wordmark once the greeting is
+            // gone. Drawn in the title's own item so it scrolls away with it.
+            if (replayYear != null) {
+                Spacer(Modifier.width(12.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            }
         }
         // "Listen now" is hidden for now; the wordmark above stays.
         // Text(
