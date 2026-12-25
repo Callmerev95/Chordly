@@ -29,11 +29,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.animation.animateColorAsState
 import com.chordly.ui.haptics.Haptic
+import com.chordly.ui.haptics.HapticsSettings
 import com.chordly.ui.haptics.rememberHaptics
 import com.chordly.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
@@ -54,12 +59,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlin.random.Random
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -95,6 +103,16 @@ import com.chordly.ui.components.PAGE_GUTTER
 import com.chordly.ui.components.RowMoreButton
 import com.chordly.ui.components.PullToRefresh
 import com.chordly.ui.components.SHELF_CARD_WIDTH
+import com.chordly.ui.components.CAP_BRIM_X
+import com.chordly.ui.components.CAP_BRIM_Y
+import com.chordly.ui.components.CAP_BRIM_WIDTH
+import com.chordly.ui.components.CAP_UNITS_H
+import com.chordly.ui.components.CAP_UNITS_W
+import com.chordly.ui.components.SantaCap
+import com.chordly.ui.components.Snowfall
+import com.chordly.ui.components.isHolidaySeason
+import com.chordly.ui.player.PlayerSettings
+import kotlinx.coroutines.launch
 import com.chordly.ui.components.VideoThumbnails
 import com.chordly.ui.components.SearchPlayingBars
 import com.chordly.ui.components.SignInBanner
@@ -187,7 +205,17 @@ fun HomeScreen(
      * feed, which is the category page rather than the listener's Home.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
+    onSantaCapTap: (() -> Unit)? = null,
 ) {
+    val holiday = remember { isHolidaySeason() }
+    val reduceMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    var snowBurst by remember { mutableIntStateOf(0) }
+    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap ->
+        {
+            snowBurst++
+            tap()
+        }
+    }
     // The Listen again shelf drawn as Speed dial, a grid at the head of Home
     // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
     val speedDialOn by SpeedDialSetting.enabled.collectAsState()
@@ -206,11 +234,12 @@ fun HomeScreen(
     // LocalArtworkScrolling for why that is asked rather than provided.
     PausedWhileScrolling(listState) {
 
+    Box(modifier) {
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
         state = pullState,
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = listState,
@@ -227,7 +256,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item { HomeTitle(title, replayYear, onSantaCapTap = capTap, reduceMotion = reduceMotion) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -311,6 +340,8 @@ fun HomeScreen(
             }
         }
     }
+    Snowfall(snowBurst, reduceMotion = reduceMotion)
+    }
 
     }
     }
@@ -336,9 +367,9 @@ fun HomeScreen(
 }
 
 /**
- * Home's chips: separate rounded rectangles in a faint fill that scroll
- * sideways, the selected one solid. There is no "All": tapping the selected
- * chip again clears it, back to the whole feed.
+ * Home's chips: separate pills, matching Library's filter chips, in a
+ * faint fill that scroll sideways, the selected one solid. There is no "All":
+ * tapping the selected chip again clears it, back to the whole feed.
  */
 @Composable
 private fun HomeChipRow(
@@ -372,10 +403,11 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     val label by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else ink, label = "chipLabel")
     Box(
         modifier = Modifier
-            .clip(ChipShape)
+            .height(CHIP_HEIGHT)
+            .clip(CircleShape)
             .background(fill)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -387,7 +419,8 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-private val ChipShape = RoundedCornerShape(8.dp)
+/** Same pill as Library's Playlists / Albums / Artists chips. */
+internal val CHIP_HEIGHT = 34.dp
 private val CHIP_SPACING = 8.dp
 /** The unselected chip's fill: the page's ink, faint enough to sit on the backdrop. */
 private const val CHIP_FILL_ALPHA = 0.1f
@@ -665,24 +698,88 @@ fun CompactTrackRow(
  * system font scale.
  */
 @Composable
-private fun HomeTitle(title: String, replayYear: ReplayYearBadge? = null, modifier: Modifier = Modifier) {
+private fun HomeTitle(
+    title: String,
+    replayYear: ReplayYearBadge? = null,
+    onSantaCapTap: (() -> Unit)? = null,
+    reduceMotion: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        Icon(
-            painter = painterResource(Res.drawable.ic_logo),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .padding(bottom = 14.dp)
-                .height(logoHeight)
-                .aspectRatio(LOGO_ASPECT),
-        )
-        // The year story's button, beside the wordmark once the greeting is
-        // gone. Drawn in the title's own item so it scrolls away with it.
-        if (replayYear != null) {
-            Spacer(Modifier.height(10.dp))
-            ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+    val capWidth = logoHeight * (CAP_BRIM_TO_LOGO / CAP_BRIM_WIDTH)
+    val capHeight = capWidth * (CAP_UNITS_H / CAP_UNITS_W)
+    val capX = logoHeight * CAP_ANCHOR_X - capWidth * CAP_BRIM_X
+    val capY = logoHeight * CAP_ANCHOR_Y - capHeight * CAP_BRIM_Y
+    val topPadding = if (onSantaCapTap != null) maxOf(8.dp, -capY + 4.dp) else 8.dp
+    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topPadding, bottom = 8.dp)) {
+        val scope = rememberCoroutineScope()
+        val haptics = rememberHaptics()
+        val wobble = remember { Animatable(0f) }
+        val capTap: (() -> Unit)? = onSantaCapTap?.let { tap ->
+            {
+                if (HapticsSettings.enabled) haptics.play(Haptic.Select)
+                tap()
+                if (!reduceMotion) {
+                    scope.launch {
+                        wobble.snapTo(0f)
+                        wobble.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 260f), initialVelocity = 420f)
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(logoHeight)
+                    .aspectRatio(LOGO_ASPECT)
+                    .then(
+                        if (capTap != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = capTap,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (capTap != null) {
+                    val label = stringResource(Res.string.santa_cap_play)
+                    SantaCap(
+                        Modifier
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .offset(capX, capY)
+                            .size(capWidth, capHeight)
+                            .graphicsLayer {
+                                rotationZ = CAP_TILT + wobble.value
+                                transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClickLabel = label,
+                                onClick = capTap,
+                            ),
+                    )
+                }
+            }
+            // The year story's button, beside the wordmark once the greeting is
+            // gone. Drawn in the title's own item so it scrolls away with it.
+            if (replayYear != null) {
+                Spacer(Modifier.width(12.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            }
         }
         // "Listen now" is hidden for now; the wordmark above stays.
         // Text(
@@ -701,6 +798,11 @@ private const val LOGO_TO_FONT = 1f
 
 /** ic_logo is square. */
 private const val LOGO_ASPECT = 1f
+
+private const val CAP_BRIM_TO_LOGO = 0.58f
+private const val CAP_ANCHOR_X = 0.5f
+private const val CAP_ANCHOR_Y = 0.2f
+private const val CAP_TILT = -14f
 
 /** Home's section headings, big and bold. */
 @Composable

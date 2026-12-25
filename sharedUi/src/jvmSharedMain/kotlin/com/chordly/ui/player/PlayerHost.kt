@@ -312,8 +312,10 @@ interface PlayerSettingsSource {
     /** Karaoke's four levels, each 0..1, kept across launches. */
     val karaokeMix: StateFlow<KaraokeMix>
     val karaokeStatus: StateFlow<KaraokeStatus>
-    /** This device can't run Karaoke: too little memory, or timed too slow for it. */
+    /** This device can't run Karaoke at all. */
     val karaokeUnsupported: StateFlow<Boolean>
+    /** Karaoke here finds the vocals alone: the phone is too slow (or short of memory) for the four stems. */
+    val karaokeVocalsOnly: StateFlow<Boolean>
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
@@ -420,6 +422,7 @@ class CanvasVideoSpec(
     val onCoverChanged: (Float) -> Unit,
     val bottomFade: Float,
     val bottomFadeEndPx: Float?,
+    val endFade: Float = 0f,
     val pausedForTransition: Boolean,
     val resumeDelayMs: Long,
     val startPositionMs: Long,
@@ -451,6 +454,7 @@ fun CanvasArtworkPlayer(
     onCoverChanged: (Float) -> Unit = {},
     bottomFade: Float = 0f,
     bottomFadeEndPx: Float? = null,
+    endFade: Float = 0f,
     pausedForTransition: Boolean = false,
     /** How long the clip holds still after [pausedForTransition] lifts before it plays on. */
     resumeDelayMs: Long = 0L,
@@ -484,6 +488,7 @@ fun CanvasArtworkPlayer(
             onCoverChanged = onCoverChanged,
             bottomFade = bottomFade,
             bottomFadeEndPx = bottomFadeEndPx,
+            endFade = endFade,
             pausedForTransition = pausedForTransition,
             resumeDelayMs = resumeDelayMs,
             startPositionMs = startPositionMs,

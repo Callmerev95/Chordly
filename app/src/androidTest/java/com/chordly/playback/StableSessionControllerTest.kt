@@ -178,7 +178,7 @@ class StableSessionControllerTest {
 
     @Test
     fun aJumpTheDelegateMakesItselfReachesControllers() {
-        // A loop-mix wrap, a party catch-up or a receiver's seek moves the delegate within
+        // An internal jump, a party catch-up or a receiver's seek moves the delegate within
         // the same item; without it relayed, the car's and lock screen's progress drift.
         val jumps = mutableListOf<Long>()
         onMain {
@@ -214,11 +214,11 @@ class StableSessionControllerTest {
     }
 
     @Test
-    fun inACarALoopMixWrapIsNotAnnounced() {
+    fun inACarAnInternalJumpIsNotAnnounced() {
         // Android Auto redraws its queue from the top on every playback state.
         inCar = true
         val jumps = jumpsHeardAfter(30_000L, Player.DISCONTINUITY_REASON_INTERNAL)
-        assertTrue("a loop-mix wrap reached controllers in a car: $jumps", jumps.none { it in 29_000L..31_000L })
+        assertTrue("an internal jump reached controllers in a car: $jumps", jumps.none { it in 29_000L..31_000L })
     }
 
     @Test
@@ -265,7 +265,7 @@ class StableSessionControllerTest {
         private var positionMs = 0L
         private var pendingJump: Pair<Int, Long>? = null
 
-        /** Moves within the current item on its own: a loop-mix wrap (INTERNAL) or a Repeat One lap (AUTO_TRANSITION). */
+        /** Moves within the current item on its own: an internal jump (INTERNAL) or a Repeat One lap (AUTO_TRANSITION). */
         fun jumpWithin(toMs: Long, reason: Int = Player.DISCONTINUITY_REASON_INTERNAL) {
             positionMs = toMs
             pendingJump = reason to toMs

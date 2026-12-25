@@ -52,4 +52,11 @@ class StreamContainerTest {
             StreamContainer.markedForManifestReopen(original, "audio/flac"),
         )
     }
+
+    @Test
+    fun `manifest urls are recognised before byte range preload`() {
+        assertTrue(StreamContainer.isManifest("https://cdn.example.com/a.mpd"))
+        assertTrue(StreamContainer.isManifest("https://cdn.example.com/a.m3u8"))
+        assertFalse(StreamContainer.isManifest("https://cdn.example.com/a.flac"))
+    }
 }

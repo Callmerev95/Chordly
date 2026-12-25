@@ -3,8 +3,10 @@ package com.chordly.auth
 import android.annotation.SuppressLint
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -17,6 +19,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.chordly.data.TrackLog
+
+/**
+ * Forgets the Discord login held by the in-app WebView. Discord keeps cookies
+ * and WebStorage separately from the app's encrypted token; disconnecting the
+ * account must clear both without touching Google's or Spotify's sessions in
+ * the same process-wide jar.
+ */
+fun clearDiscordWebSession() {
+    val cookies = runCatching { CookieManager.getInstance() }.getOrNull()
+    if (cookies != null) {
+        DISCORD_SESSION_ORIGINS.forEach { origin ->
+            val names = cookies.getCookie(origin)?.split(";")
+                ?.map { it.substringBefore("=").trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            for (name in names) {
+                val expired = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"
+                cookies.setCookie(origin, expired)
+                cookies.setCookie(origin, "$expired; Domain=.discord.com")
+                cookies.setCookie(origin, "$expired; Domain=.discordapp.com")
+            }
+        }
+        runCatching { cookies.flush() }
+    }
+    runCatching {
+        val storage = WebStorage.getInstance()
+        DISCORD_SESSION_ORIGINS.forEach { storage.deleteOrigin(it) }
+    }
+}
+
+private val DISCORD_SESSION_ORIGINS = listOf(
+    "https://discord.com",
+    "https://discordapp.com",
+)
 
 /**
  * Reads the token out of a completed login by dropping an iframe into the page
@@ -218,6 +254,11 @@ fun DiscordLoginScreen(
                         // client we're sitting on doesn't flash up as the
                         // overlay tears down.
                         view.visibility = View.GONE
+                        // The web client stops here. Left running it opens a
+                        // gateway session of its own on the same token, beside
+                        // the one PlaybackService opens with it.
+                        view.stopLoading()
+                        view.loadUrl("about:blank")
                         onTokenCaptured(token)
                         return true
                     }
@@ -227,6 +268,9 @@ fun DiscordLoginScreen(
                 loadUrl("https://discord.com/login")
             }
         },
+        // Removed from the screen is not stopped: a detached WebView keeps
+        // Discord's client running in the background for as long as it lives.
+        onRelease = { it.destroy() },
     )
 
     BackHandler(enabled = canGoBack) {

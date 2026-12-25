@@ -218,6 +218,7 @@ import com.chordly.playback.QueueBuilder
 import com.chordly.playback.QueueCoordinator
 import com.chordly.playback.QueueCoordinator.asQueueEntry
 import com.chordly.playback.QueueShuffle
+import com.chordly.playback.ChristmasProgress
 import com.chordly.playback.QueueSource
 import com.chordly.playback.cast.CastController
 import com.chordly.data.model.QueueTier
@@ -378,6 +379,7 @@ import com.chordly.data.settings.LibraryViewType
 import com.chordly.data.settings.LocalMusicSort
 import com.chordly.ui.screens.HomeScreen
 import com.chordly.ui.screens.LibraryGridPage
+import com.chordly.ui.screens.usesSpotifyStylePage
 import com.chordly.ui.screens.LibraryScreen
 import com.chordly.ui.screens.MixesScreen
 import com.chordly.ui.screens.MoodGenrePlaylistsScreen
@@ -1614,6 +1616,7 @@ private fun ChordlyApp(
         source: QueueSource,
         boundedContext: Boolean = false,
         continuationToken: String? = null,
+        fullQueue: Boolean = false,
     ) {
         // A Spotify page lists songs it has not found on YouTube Music yet (or
         // never will); those can't be queued, so play the rest in their order.
@@ -1654,7 +1657,8 @@ private fun ChordlyApp(
                 // Any list too long to fit the window goes this way too, whatever
                 // page it came from: a whole library in the player is a whole
                 // library re-sent to every media controller on each queue edit.
-                val bounded = boundedContext || songs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT
+                val bounded = boundedContext ||
+                    (!fullQueue && songs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT)
                 if (bounded && !CastController.state.value.casting) {
                     c.playBoundedContext(songs, index, source, continuationToken)
                 } else {
@@ -1870,6 +1874,44 @@ private fun ChordlyApp(
             if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
             title,
         )
+    }
+    val playChristmas: () -> Unit = {
+        if (!refusedByHost()) {
+            viewModel.christmasPlaylist { result ->
+                result.fold(
+                    onSuccess = { playlist ->
+                        val label = context.getString(R.string.christmas_playlist)
+                        val queue = playlist.songs.map {
+                            it.copy(
+                                playbackSource = label,
+                                playbackSourceType = PlaybackSourceType.BROWSE,
+                                playbackSourceId = playlist.browseId,
+                            )
+                        }
+                        val source = QueueSource(label, PlaybackSourceType.BROWSE, playlist.browseId)
+                        if (playlist.shuffle) {
+                            QueueShuffle.enableForNextQueue()
+                            playFrom(queue, playlist.start, source)
+                        } else {
+                            QueueShuffle.disableForNextQueue()
+                            val whole = playlist.continuation == null &&
+                                queue.size <= ChristmasProgress.FULL_QUEUE_MAX
+                            playFrom(
+                                queue,
+                                playlist.start,
+                                source,
+                                boundedContext = playlist.continuation != null,
+                                continuationToken = playlist.continuation,
+                                fullQueue = whole,
+                            )
+                        }
+                    },
+                    onFailure = {
+                        Toast.makeText(context, context.getString(R.string.couldnt_load_tracks), Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
@@ -3188,6 +3230,7 @@ private fun ChordlyApp(
                                         null
                                     },
                                     contentPadding = listPadding,
+                                    onSortChange = AppSettings::setLibrarySort,
                                 )
                             }
                         } else if (pageRoute == AppRoute.Moods) {
@@ -3671,6 +3714,7 @@ private fun ChordlyApp(
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
                                 homeLayout = homeChipUi.homeLayout,
+                                onSantaCapTap = playChristmas,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -4243,7 +4287,9 @@ private fun ChordlyApp(
                             // folder offers (see `LocalSearchField`), adapted to
                             // the one thing a playlist or album card carries: a
                             // title.
-                            if (route is AppRoute.LibraryShowAll) {
+                            // The Playlists and Albums pages carry their own sort
+                            // control under the search field.
+                            if (route is AppRoute.LibraryShowAll && !usesSpotifyStylePage(route.shelf)) {
                                 Box {
                                     IconButton(onClick = { librarySortMenuOpen = true }) {
                                         Icon(
