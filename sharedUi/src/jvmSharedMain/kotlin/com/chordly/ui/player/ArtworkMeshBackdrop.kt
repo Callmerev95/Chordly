@@ -3,6 +3,7 @@ package com.chordly.ui.player
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -15,6 +16,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -43,6 +46,8 @@ import com.chordly.data.model.CARD_ART_PX
 import com.chordly.data.model.artworkAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -190,7 +195,23 @@ fun rememberArtworkMesh(
      */
     artPx: Int = CARD_ART_PX,
 ): ArtworkMesh? {
+    val frame by rememberUpdatedState(canvasFrame)
+    return rememberArtworkMesh(imageUrl, { frame }, artPx)
+}
+
+/**
+ * [canvasFrame] is asked for in a flow rather than handed over: a clip
+ * followed live sends one ten times a second, and each one reaching this
+ * through composition recomposed the backdrop for it.
+ */
+@Composable
+internal fun rememberArtworkMesh(
+    imageUrl: String?,
+    canvasFrame: () -> ImageBitmap?,
+    artPx: Int,
+): ArtworkMesh? {
     val context = LocalPlatformContext.current
+    val currentFrame by rememberUpdatedState(canvasFrame)
     // The last mesh that was on screen, whatever it was read from. A cover
     // the cache has never seen decodes *over* this instead of blanking the
     // backdrop to nothing for the beat the decode takes — which is the
@@ -244,15 +265,22 @@ fun rememberArtworkMesh(
         }
     }
 
-    LaunchedEffect(canvasFrame) {
-        val frame = canvasFrame ?: return@LaunchedEffect
-        // Reject frames that are too dark or uniform — they are almost always
-        // the first read after a surface recreation, before ExoPlayer has
-        // decoded real content.  A frame whose mean luminance is below this
-        // threshold is discarded; the last valid mesh is kept instead.
-        if (isLikelyBlackFrame(frame)) return@LaunchedEffect
-        mesh = withContext(Dispatchers.Default) { meshOf(frame, imageUrl?.hashCode() ?: 0) } ?: mesh
-        meshUrl = imageUrl
+    LaunchedEffect(imageUrl) {
+        // One frame read at a time, always the newest: a frame landing while
+        // the last is still being read replaces any waiting behind it. Keyed
+        // on the frame instead, each new one cancelled the read in progress,
+        // and a phone slower than the clip's frames never finished any.
+        snapshotFlow { currentFrame() }.filterNotNull().conflate().collect { frame ->
+            // Reject frames that are too dark or uniform — they are almost always
+            // the first read after a surface recreation, before ExoPlayer has
+            // decoded real content. A frame whose mean luminance is below this
+            // threshold is discarded; the last valid mesh is kept instead.
+            val found = withContext(Dispatchers.Default) {
+                if (isLikelyBlackFrame(frame)) null else meshOf(frame, imageUrl?.hashCode() ?: 0)
+            } ?: return@collect
+            mesh = found
+            meshUrl = imageUrl
+        }
     }
     return mesh
 }
@@ -313,9 +341,12 @@ fun ArtworkMeshBackdrop(
      * several times a second.
      */
     blurRadius: Dp = 32.dp,
+    /** Whether [mesh] is following a playing clip; each change then fades short and evenly. */
+    live: Boolean = false,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val following by rememberUpdatedState(live)
     // RenderEffect only; below API 31 `blur` is a no-op. It is not missed here —
     // the CPU-side interpolation is what carries the smoothness.
     val canBlur = !reduceDynamicBlur && renderEffectBlurSupported
@@ -330,11 +361,17 @@ fun ArtworkMeshBackdrop(
 
     LaunchedEffect(mesh) {
         val next = mesh ?: return@LaunchedEffect
-        // A change arriving mid-fade. Whatever was fading in has been on screen
-        // for a while and is what the new one should fade *from*; leaving it in
-        // [incoming] would restart the fade from the mesh before it, and a clip
-        // sending frames faster than the fade runs would never settle at all.
-        incoming?.let { shown = it }
+        // A change arriving mid-fade: fade from exactly what is on screen. The
+        // half-finished blend is baked into one mesh and the new one fades in
+        // over that. Promoting the half-faded mesh to whole instead — or
+        // restarting from the mesh before it — jumped the backdrop on every
+        // change, which a clip sending frames faster than the fade runs turned
+        // into a flicker on each of them.
+        val interrupted = incoming != null
+        incoming?.let { pending ->
+            val base = shown
+            shown = if (base != null && !reduceAnimation) blendedMesh(base, pending, fade.value) else pending
+        }
         incoming = null
         val current = shown
         if (next === current) return@LaunchedEffect
@@ -347,7 +384,14 @@ fun ArtworkMeshBackdrop(
         }
         incoming = next
         fade.snapTo(0f)
-        fade.animateTo(1f, tween(MESH_FADE_MS, easing = FastOutSlowInEasing))
+        // Changes coming back to back are a clip being followed live: a short,
+        // even fade each, so the backdrop tracks the clip rather than easing
+        // in and out of every frame of it.
+        fade.animateTo(
+            1f,
+            if (interrupted || following) tween(MESH_LIVE_FADE_MS, easing = LinearEasing)
+            else tween(MESH_FADE_MS, easing = FastOutSlowInEasing),
+        )
         shown = next
         incoming = null
     }
@@ -386,6 +430,30 @@ fun ArtworkMeshBackdrop(
             ),
         )
     }
+}
+
+/** [from] with [to] laid over it at [amount], as the backdrop draws the two. */
+private fun blendedMesh(from: ArtworkMesh, to: ArtworkMesh, amount: Float): ArtworkMesh {
+    val t = amount.coerceIn(0f, 1f)
+    if (t >= 1f) return to
+    if (t <= 0f) return from
+    val a = from.image
+    val b = to.image
+    if (a.width != b.width || a.height != b.height) return to
+    val left = a.argbPixels()
+    val right = b.argbPixels()
+    val out = IntArray(left.size) { i -> blendArgb(left[i], right[i], t) }
+    return ArtworkMesh(imageBitmapOf(out, a.width, a.height))
+}
+
+internal fun blendArgb(from: Int, to: Int, amount: Float): Int {
+    val t = amount.coerceIn(0f, 1f)
+    fun channel(shift: Int): Int {
+        val x = from shr shift and 0xFF
+        val y = to shr shift and 0xFF
+        return (x + (y - x) * t).roundToInt().coerceIn(0, 255)
+    }
+    return (channel(24) shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
 }
 
 /**
@@ -569,6 +637,9 @@ private const val MESH_TEX = 32
  * a frame actually put it.
  */
 private const val MESH_FADE_MS = 900
+
+/** Each step of a mesh following a clip live: about the gap between its reads. */
+private const val MESH_LIVE_FADE_MS = 100
 
 /**
  * The most rows and columns of [source] that are actually looked at.

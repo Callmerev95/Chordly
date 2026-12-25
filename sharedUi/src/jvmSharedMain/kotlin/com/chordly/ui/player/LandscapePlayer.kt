@@ -24,6 +24,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -143,8 +150,13 @@ private val LANDSCAPE_HANDLE_STRIP = 24.dp
 internal fun LandscapePlayerLayout(
     pane: PlayerPane,
     background: @Composable (Modifier) -> Unit,
-    /** The sleeve; handed a modifier that already fixes its square size. */
-    artwork: @Composable (Modifier) -> Unit,
+    /**
+     * The sleeve. Handed a modifier that already fixes its size — the square
+     * in the left column, or under [fullBleedArtwork] the whole left half of
+     * the window — and the padding that keeps anything laid over it inside
+     * the left column and clear of the row at its foot.
+     */
+    artwork: @Composable (Modifier, PaddingValues) -> Unit,
     /** The row under the sleeve, emitted into its column. */
     actions: @Composable () -> Unit,
     /** Credits and transport. [compact] is a phone-height window. */
@@ -152,9 +164,44 @@ internal fun LandscapePlayerLayout(
     lyricsPane: @Composable () -> Unit,
     queuePane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the sleeve runs edge to edge down the whole left half. */
+    fullBleedArtwork: Boolean = false,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         background(Modifier.fillMaxSize())
+
+        var actionsHeight by remember { mutableStateOf(0.dp) }
+        if (fullBleedArtwork) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val direction = LocalLayoutDirection.current
+                val density = LocalDensity.current
+                val insets = WindowInsets.safeDrawing.union(stableStatusBarInsets()).asPaddingValues(density)
+                val insetStart = insets.calculateStartPadding(direction)
+                val insetEnd = insets.calculateEndPadding(direction)
+                val insetTop = insets.calculateTopPadding()
+                val insetBottom = insets.calculateBottomPadding()
+                val available = (maxWidth - insetStart - insetEnd).coerceAtLeast(0.dp)
+                val row = minOf(available, LANDSCAPE_PLAYER_MAX_WIDTH)
+                val columnStart = insetStart + (available - row) / 2
+                val columnEnd = columnStart + row / 2
+                val compact = maxHeight - insetTop - insetBottom < LANDSCAPE_COMPACT_HEIGHT
+                val gutter = if (compact) LANDSCAPE_GUTTER_COMPACT else PLAYER_GUTTER
+                val bottomPad = if (compact) 8.dp else 20.dp
+                val actionsGap = if (compact) 12.dp else 24.dp
+                artwork(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .width(columnEnd + gutter)
+                        .fillMaxHeight(),
+                    PaddingValues(
+                        start = columnStart + gutter,
+                        top = insetTop + LANDSCAPE_HANDLE_STRIP,
+                        end = gutter * 2,
+                        bottom = insetBottom + bottomPad + actionsHeight + actionsGap,
+                    ),
+                )
+            }
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -188,16 +235,35 @@ internal fun LandscapePlayerLayout(
                     // the column's width on a big tablet, the height on
                     // anything shorter. Measured here rather than estimated,
                     // so the row under it can never be pushed off the bottom.
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        artwork(Modifier.size(minOf(maxWidth, maxHeight)))
+                    if (fullBleedArtwork) {
+                        // The sleeve is drawn behind the whole column above;
+                        // this only pushes the row down to its foot.
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                        val density = LocalDensity.current
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged {
+                                    val measured = with(density) { it.height.toDp() }
+                                    if (measured != actionsHeight) actionsHeight = measured
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            actions()
+                        }
+                    } else {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            artwork(Modifier.size(minOf(maxWidth, maxHeight)), PaddingValues(0.dp))
+                        }
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                        actions()
                     }
-                    Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
-                    actions()
                 }
 
                 AnimatedContent(
@@ -302,9 +368,14 @@ internal fun LandscapeArtwork(
     sleeveShape: () -> Shape = { LandscapeArtShape },
     /** How much of the sleeve's shadow is cast, 1 at rest. */
     shadowFraction: () -> Float = { 1f },
+    clipEndFade: Float = 0f,
+    frameCapturePx: Int = 0,
+    refreshFrameEveryMs: Long? = null,
+    onFrameCaptured: (ImageBitmap) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val casts = artLoaded || canvasRendered
+    val clipCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -346,7 +417,8 @@ internal fun LandscapeArtwork(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithContent {
-                        if (artLoaded || !canvasRendered) drawContent()
+                        val underFeatheredClip = clipEndFade > 0f && clipCover.floatValue >= 1f
+                        if ((artLoaded || !canvasRendered) && !underFeatheredClip) drawContent()
                         if (canvas?.source == CanvasSource.APPLE && transitionStillVisible()) {
                             transitionStill()?.let { drawCropped(it, if (artLoaded) transitionAlpha() else 1f) }
                         }
@@ -368,6 +440,11 @@ internal fun LandscapeArtwork(
                     },
                     onResumed = { if (clip.source == CanvasSource.APPLE) onClipResumed() },
                     onRenderedChanged = onCanvasRenderedChange,
+                    endFade = clipEndFade,
+                    onCoverChanged = { clipCover.floatValue = it },
+                    frameCapturePx = frameCapturePx,
+                    refreshFrameEveryMs = refreshFrameEveryMs.takeUnless { pausedForTransition },
+                    onFrameCaptured = onFrameCaptured,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
