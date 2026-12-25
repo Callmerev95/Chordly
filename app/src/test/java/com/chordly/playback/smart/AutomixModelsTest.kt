@@ -1,5 +1,6 @@
 package com.chordly.playback.smart
 
+import com.chordly.playback.karaoke.KaraokeDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,5 +27,33 @@ class AutomixModelsTest {
         assertTrue(AutomixModels.releaseUrl(AutomixModels.VOCALS).endsWith("/model_vocals_umxhq_int8.onnx"))
         assertEquals("beat_this_final0_q8.onnx", AutomixModels.BEAT.fileName)
         assertEquals("vocals_umxhq_int8.onnx", AutomixModels.VOCALS.fileName)
+    }
+
+    @Test
+    fun `karaoke picks its model from the current engine`() {
+        assertEquals(
+            listOf(AutomixModels.STEMS),
+            AutomixModels.karaokeModels(KaraokeDevice.Engine.Stems),
+        )
+        assertEquals(
+            listOf(AutomixModels.VOCALS),
+            AutomixModels.karaokeModels(KaraokeDevice.Engine.Vocals),
+        )
+    }
+
+    @Test
+    fun `stems are wanted only when karaoke is on with the stems engine`() {
+        assertEquals(
+            listOf(AutomixModels.BEAT, AutomixModels.VOCALS),
+            AutomixModels.wantedModels(karaokeFeature = false, engine = KaraokeDevice.Engine.Stems),
+        )
+        assertEquals(
+            listOf(AutomixModels.BEAT, AutomixModels.VOCALS),
+            AutomixModels.wantedModels(karaokeFeature = true, engine = KaraokeDevice.Engine.Vocals),
+        )
+        assertEquals(
+            listOf(AutomixModels.BEAT, AutomixModels.VOCALS, AutomixModels.STEMS),
+            AutomixModels.wantedModels(karaokeFeature = true, engine = KaraokeDevice.Engine.Stems),
+        )
     }
 }

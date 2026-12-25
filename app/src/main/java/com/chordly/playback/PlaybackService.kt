@@ -923,14 +923,23 @@ class PlaybackService : MediaLibraryService() {
      */
     private var karaokeSongId: String? = null
 
-    /** The sliders in the stem separator's order. */
-    private fun com.chordly.ui.player.KaraokeMix.stemLevels(): FloatArray =
-        FloatArray(com.chordly.playback.karaoke.StemSeparator.STEMS).also {
-            it[com.chordly.playback.karaoke.StemSeparator.DRUMS] = drums
-            it[com.chordly.playback.karaoke.StemSeparator.BASS] = bass
-            it[com.chordly.playback.karaoke.StemSeparator.OTHER] = other
+    /**
+     * The sliders in the stem separator's order. With the vocals alone (a phone too slow for
+     * the stems) only the vocal slider is shown, and everything else is the backing at 1:
+     * levels saved under the stems must not quietly mute it.
+     */
+    private fun com.chordly.ui.player.KaraokeMix.stemLevels(): FloatArray {
+        val vocalsOnly = com.chordly.playback.karaoke.KaraokeDevice.engine.value ==
+            com.chordly.playback.karaoke.KaraokeDevice.Engine.Vocals
+        return FloatArray(com.chordly.playback.karaoke.StemSeparator.STEMS) { 1f }.also {
+            if (!vocalsOnly) {
+                it[com.chordly.playback.karaoke.StemSeparator.DRUMS] = drums
+                it[com.chordly.playback.karaoke.StemSeparator.BASS] = bass
+                it[com.chordly.playback.karaoke.StemSeparator.OTHER] = other
+            }
             it[com.chordly.playback.karaoke.StemSeparator.VOCALS] = vocals
         }
+    }
 
     private fun MediaItem.karaokeItem(durationMs: Long): KaraokeMasks.Item? {
         val uri = localConfiguration?.uri ?: return null
@@ -1790,10 +1799,15 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         }
-        // Karaoke on and off, its slider, and the lyrics view's word on the track; while
-        // on, the masks are kept ahead of the playhead and the button told what is happening.
+        // Karaoke on and off, its sliders, and whether it runs on the stems or the vocals
+        // alone; while on, the masks are kept ahead of the playhead and the button told what
+        // is happening.
         scope.launch {
-            combine(AppSettings.karaokeEnabled, AppSettings.karaokeMix) { _, _ -> }.collectLatest {
+            combine(
+                AppSettings.karaokeEnabled,
+                AppSettings.karaokeMix,
+                com.chordly.playback.karaoke.KaraokeDevice.engine,
+            ) { _, _, _ -> }.collectLatest {
                 syncKaraoke()
                 while (AppSettings.karaokeEnabled.value) {
                     publishKaraoke()
@@ -1802,7 +1816,7 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.karaokeStatus.value = KaraokeStatus.Off
             }
         }
-        // A phone found too slow for Karaoke on its first song: off, and the button says why.
+        // A phone that can't run even the vocal model: off, and the button says why.
         scope.launch {
             com.chordly.playback.karaoke.KaraokeDevice.unsupported.collect { unsupported ->
                 if (unsupported) AppSettings.karaokeEnabled.value = false
