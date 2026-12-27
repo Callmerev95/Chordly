@@ -6,7 +6,7 @@
 
 
 ### Feel every lyric. Enjoy every note.
-**A modern music player for YouTube Music on Android, Android TV, Wear OS, and the web: beautiful to look at, light to use, and made for true listeners.**
+**A modern music player for YouTube Music on Android, Android TV, Wear OS, the web, and Desktop: beautiful to look at, light to use, and made for true listeners.**
 
 <br/>
 
@@ -43,7 +43,7 @@ With an elegant dark interface, **synced lyrics** that appear large and clear, b
 
 ## 📡 Platform Status
 
-Chordly runs on phones, TVs, watches, and in the browser. The Android app is the primary release; the TV and Wear OS builds ship in the same GitHub release, and the web player lives at [web-player.chordly.my.id](https://web-player.chordly.my.id).
+Chordly runs on phones, TVs, watches, in the browser, and on Desktop. The Android app is the primary release; the TV and Wear OS builds ship in the same GitHub release, the web player lives at [web-player.chordly.my.id](https://web-player.chordly.my.id), and Chordly Desktop is available as a separate app in [Callmerev95/Chordly-Desktop](https://github.com/Callmerev95/Chordly-Desktop).
 
 | Platform | Status | Notes |
 | :--- | :---: | :--- |
@@ -51,7 +51,7 @@ Chordly runs on phones, TVs, watches, and in the browser. The Android app is the
 | 📺 **Android TV** | ✅ **Available** | v1.9.8; Android TV 8.0+; D-pad interface |
 | ⌚ **Wear OS** | ✅ **Available** | v1.9.8; Wear OS 3+ (API 30+); needs the phone app with the same signing key |
 | 🌐 **Web Player** | ✅ **Available** | Browser extension bridge for Chrome, Edge, Brave, and Firefox |
-| 🖥️ **Desktop** | 🔜 **Planned** | Not part of this repository yet |
+| 🖥️ **Desktop** | ✅ **Available** | v1.9.8; Windows, macOS (arm64/x64), and Linux (AppImage/deb); [repo](https://github.com/Callmerev95/Chordly-Desktop) · [release](https://github.com/Callmerev95/Chordly-Desktop/releases/latest) |
 | 🍎 **iOS** | 🔜 **Planned** | Not part of this repository yet |
 
 <br/>
@@ -236,6 +236,19 @@ Get the latest **v1.9.8** build from the **Releases** page. Every file below ins
 
 Not sure which one to take? Use the **universal** APK. The ABI splits are smaller downloads for devices that know their architecture.
 
+### 🖥️ Download for Desktop
+
+Chordly Desktop is a separate application maintained in [Callmerev95/Chordly-Desktop](https://github.com/Callmerev95/Chordly-Desktop). Download **v1.9.8** from the [Desktop Releases](https://github.com/Callmerev95/Chordly-Desktop/releases/latest) page.
+
+| Platform | File |
+| :--- | :--- |
+| Windows x64 | [`Chordly-1.9.8-win-x64.exe`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/Chordly-1.9.8-win-x64.exe) |
+| macOS (Apple Silicon) | [`Chordly-1.9.8-mac-arm64.dmg`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/Chordly-1.9.8-mac-arm64.dmg) |
+| macOS (Intel) | [`Chordly-1.9.8-mac-x64.dmg`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/Chordly-1.9.8-mac-x64.dmg) |
+| Linux (AppImage) | [`Chordly-1.9.8-linux-x86_64.AppImage`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/Chordly-1.9.8-linux-x86_64.AppImage) |
+| Linux (Debian/Ubuntu) | [`Chordly-1.9.8-linux-amd64.deb`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/Chordly-1.9.8-linux-amd64.deb) |
+| Checksums | [`SHA256SUMS`](https://github.com/Callmerev95/Chordly-Desktop/releases/latest/download/SHA256SUMS) |
+
 <br/>
 
 ## 🛠️ Installation
@@ -287,6 +300,20 @@ Not sure which one to take? Use the **universal** APK. The ABI splits are smalle
 
 </details>
 
+<details>
+<summary><b>🖥️ Install on Desktop</b></summary>
+
+<br/>
+
+Chordly Desktop is a separate application maintained in [Callmerev95/Chordly-Desktop](https://github.com/Callmerev95/Chordly-Desktop). Download the v1.9.8 build for your platform from the [Desktop Releases](https://github.com/Callmerev95/Chordly-Desktop/releases/latest) page.
+
+1. **Windows**: run `Chordly-1.9.8-win-x64.exe` and follow the installer.
+2. **macOS**: open the `.dmg` for Apple Silicon (`arm64`) or Intel (`x64`), then drag Chordly into Applications.
+3. **Linux**: run the `.AppImage` directly, or install the `.deb` package with `sudo dpkg -i Chordly-1.9.8-linux-amd64.deb`.
+4. Verify downloads against `SHA256SUMS` when available.
+
+</details>
+
 **Requirements:**
 - Android 8.0 (API 26) or newer for the phone and TV builds
 - Wear OS 3 (API 30) or newer, plus the phone app installed with the same signing key
@@ -303,7 +330,7 @@ Not sure which one to take? Use the **universal** APK. The ABI splits are smalle
 - [x] 🌐 **Web player and browser extension**: available at [web-player.chordly.my.id](https://web-player.chordly.my.id)
 - [x] 🎤 Synced lyrics
 - [x] 🔐 Sign in with Google from the Home page
-- [ ] 🖥️ **Desktop**: planned, not part of this repository yet
+- [x] 🖥️ **Desktop**: available as a separate app in [Callmerev95/Chordly-Desktop](https://github.com/Callmerev95/Chordly-Desktop)
 - [ ] 🍎 **iOS**: planned, not part of this repository yet
 
 > 💡 Have a feature idea? Share it through [Issues](https://github.com/Callmerev95/Chordly/issues).
@@ -311,6 +338,8 @@ Not sure which one to take? Use the **universal** APK. The ABI splits are smalle
 <br/>
 
 ## 📝 Changelog
+
+Chordly Desktop v1.9.8 is released separately in [Callmerev95/Chordly-Desktop](https://github.com/Callmerev95/Chordly-Desktop) and is not part of the Android changelog below.
 
 <details open>
 <summary><b>v1.9.8: Lock Screen, Smart Buffering & Automix</b></summary>
@@ -448,7 +477,7 @@ The extension bridges the web player to YouTube Music inside your browser, so pl
 <details>
 <summary><b>Which platforms are available?</b></summary>
 <br/>
-Android, Android TV, and Wear OS builds ship in the same GitHub release, and the web player is live at <a href="https://web-player.chordly.my.id">web-player.chordly.my.id</a>. Desktop and iOS are planned but are not part of this repository yet.
+Android, Android TV, and Wear OS builds ship in the same GitHub release, and the web player is live at <a href="https://web-player.chordly.my.id">web-player.chordly.my.id</a>. <a href="https://github.com/Callmerev95/Chordly-Desktop">Chordly Desktop</a> v1.9.8 is also available as a separate app for Windows, macOS (arm64/x64), and Linux (AppImage/deb). iOS is still planned and is not part of this repository yet.
 </details>
 
 <details>
